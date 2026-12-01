@@ -1,0 +1,28 @@
+# Production on the GCP VM: chat-server and chat-ai behind a Cloudflare Tunnel.
+# PostgreSQL is Cloud SQL (private IP), the web is on Vercel. No port is published:
+# the tunnel reaches http://backend:8080 over the compose network.
+# Secrets stay on the VM, ignored by git: backend/.env.prod, ai/.env.prod, and .env (TUNNEL_TOKEN).
+services:
+  backend:
+    build: ./backend
+    env_file: ./backend/.env.prod
+    environment:
+      AI_MODE: http
+      AI_BASE_URL: http://ai:8100
+    depends_on: [ai]
+    restart: unless-stopped
+    # Longer than the 120s graceful shutdown of both servers.
+    stop_grace_period: 130s
+
+  ai:
+    build: ./ai
+    env_file: ./ai/.env.prod
+    restart: unless-stopped
+    stop_grace_period: 130s
+
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    command: tunnel run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN}
+    restart: unless-stopped

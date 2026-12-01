@@ -49,7 +49,7 @@ test("My Page view, and the shared parts record page me", async ({
 
   await profile(page);
   await sent(analytics, "me_viewed", { page: "me", is_member: true });
-  await page.getByRole("button", { name: "고객센터", exact: true }).click();
+  await page.getByRole("button", { name: "이용약관", exact: true }).click();
   await sent(analytics, "footer_link_clicked", { page: "me" });
   await page.keyboard.press("Escape");
   // The logo: in the sidebar on a wide screen, in the header on a narrow one.

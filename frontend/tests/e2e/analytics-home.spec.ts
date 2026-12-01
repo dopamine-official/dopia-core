@@ -262,16 +262,16 @@ test("header, footer, profile menu and 404", async ({ page, analytics }) => {
     .selectOption("ko-KR");
   await sent(analytics, "locale_changed", { from: "en-US", to: "ko-KR" });
 
-  const support = page.getByRole("button", { name: "고객센터", exact: true });
-  await support.click();
+  const terms = page.getByRole("button", { name: "이용약관", exact: true });
+  await terms.click();
   await sent(analytics, "footer_link_clicked", {
-    item: "customer_support",
+    item: "terms_of_service",
     page: "home",
   });
   await page.keyboard.press("Escape");
-  await support.click();
+  await terms.click();
   await dialog(page).getByRole("button", { name: "정책 닫기" }).click();
-  await support.click();
+  await terms.click();
   await clickOutside(page);
   await expect(dialog(page)).toHaveCount(0);
   await settle(page);

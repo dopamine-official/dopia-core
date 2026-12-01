@@ -737,7 +737,6 @@ export function Loading({ cards = false }: { cards?: boolean }) {
   );
 }
 const policies = [
-  "customer_support",
   "terms_of_service",
   "privacy_policy",
   "youth_protection_policy",
@@ -766,7 +765,7 @@ export function Footer() {
       </div>
       <div className="footer_info">
         <span>
-          {t("character.footer.company")}{" "}
+          {t("character.footer.contact")}{" "}
           <a href={`mailto:${supportContact}`}>{supportContact}</a>
         </span>
         <Link href="/preview">{t("common.preview_settings")}</Link>

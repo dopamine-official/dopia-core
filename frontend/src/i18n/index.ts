@@ -38,6 +38,8 @@ export function regionToday(now = new Date()) {
     day: "2-digit",
   }).format(now);
 }
+/** Customer inquiry address shown in the footer (the same one the legal documents name). */
+export const supportContact = regionConfig().legal.support_contact;
 export const languageConfig = regionConfig().locale;
 export const supportedLocales = languageConfig.supported as Locale[];
 export const defaultLocale = languageConfig.default as Locale;

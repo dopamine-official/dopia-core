@@ -7,12 +7,11 @@
   "opening": "正在開啟對話…",
   "open_failed": "無法開啟對話，請再選一次。",
   "footer": {
-    "customer_support": "客服中心",
     "terms_of_service": "使用條款",
     "privacy_policy": "隱私權政策",
     "youth_protection_policy": "青少年保護政策",
     "character_creation_policy": "角色建立政策",
-    "company": "公司資訊 · 聯絡我們",
+    "contact": "聯絡我們",
     "policy_placeholder": "[政策內容]",
     "policy_close": "關閉政策"
   },

@@ -52,7 +52,11 @@ const BASE_CONFIG: Partial<PostHogConfig> = {
 
 function releaseProperties() {
   return {
-    app_release: process.env.NEXT_PUBLIC_APP_RELEASE ?? "local",
+    // Vercel exposes the deployed commit under this name; no variable to set by hand.
+    app_release:
+      process.env.NEXT_PUBLIC_APP_RELEASE ??
+      process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA ??
+      "local",
   };
 }
 

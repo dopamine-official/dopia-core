@@ -2,10 +2,16 @@
 # PostgreSQL is Cloud SQL (private IP), the web is on Vercel. No port is published:
 # the tunnel reaches http://backend:8080 over the compose network.
 #
+# Images are built and pushed by .github/workflows/deploy.yml, which also writes the commit
+# as APP_RELEASE into .env: it is both the image tag and the release PostHog records.
+#
 # Values come from .env next to this file on the VM (ignored by git). Only the variables
 # listed here reach a container, so a DEV_ key in .env can never be used in production.
 # `:?` makes `docker compose up` stop when a value is missing instead of running on a
 # development default. A bare name is optional and passed only when set.
+
+# Fixed so the network is always dopia_default, whatever the directory is called.
+name: dopia
 
 x-logging: &logging
   # Without a cap json-file logs grow until the 20GB disk is full.
@@ -16,8 +22,9 @@ x-logging: &logging
 
 services:
   backend:
-    build: ./backend
+    image: ghcr.io/dopamine-official/dopia-core-backend:${APP_RELEASE:?}
     environment:
+      - APP_RELEASE=${APP_RELEASE:?}
       - AI_MODE=http
       - AI_BASE_URL=http://ai:8100
       - DB_URL=${DB_URL:?}
@@ -46,8 +53,9 @@ services:
     logging: *logging
 
   ai:
-    build: ./ai
+    image: ghcr.io/dopamine-official/dopia-core-ai:${APP_RELEASE:?}
     environment:
+      - APP_RELEASE=${APP_RELEASE:?}
       # chat-ai itself refuses to start when the provider named in models.yaml has no key.
       - PROD_OPENROUTER_API_KEY
       - PROD_GEMINI_API_KEY

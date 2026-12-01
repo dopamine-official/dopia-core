@@ -69,7 +69,6 @@
     "birth_year": "Year",
     "birth_month": "Month",
     "birth_day": "Day",
-    "birth_calendar": "Calendar",
     "irreversible": "Your gender and date of birth cannot be changed after you submit.",
     "rejected": "Adult content is not available to anyone under 20.",
     "failed": "Verification failed. Please try again.",

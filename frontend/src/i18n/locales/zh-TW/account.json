@@ -69,7 +69,6 @@
     "birth_year": "年",
     "birth_month": "月",
     "birth_day": "日",
-    "birth_calendar": "日曆",
     "irreversible": "送出後無法修改性別與出生日期。",
     "rejected": "未滿二十歲者無法使用成人內容。",
     "failed": "無法完成認證，請再試一次。",

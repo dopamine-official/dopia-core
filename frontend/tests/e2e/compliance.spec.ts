@@ -157,7 +157,15 @@ test("the adult verification modal sends its events (TRACKING-PLAN 9-6 to 9-9)",
   await dialog.getByRole("radio", { name: "여성" }).check();
   const young = new Date();
   young.setUTCFullYear(young.getUTCFullYear() - 10);
-  await dialog.getByLabel("달력").fill(young.toISOString().slice(0, 10));
+  await dialog
+    .getByLabel("연", { exact: true })
+    .fill(String(young.getUTCFullYear()));
+  await dialog
+    .getByLabel("월", { exact: true })
+    .fill(String(young.getUTCMonth() + 1));
+  await dialog
+    .getByLabel("일", { exact: true })
+    .fill(String(young.getUTCDate()));
   await dialog.getByRole("button", { name: "확인" }).click();
   await sent(analytics, "adult_verification_submit_clicked");
   await sent(analytics, "adult_verification_failed", { code: "e2e_down" });
@@ -197,7 +205,11 @@ test("SAFE off asks an unverified member for gender and birth date once", async 
   await expect(submit).toBeDisabled();
   await dialog.getByRole("radio", { name: "남성" }).check();
   await dialog.getByLabel("연", { exact: true }).pressSequentially("1999");
-  await page.keyboard.type("0314");
+  // A full year moves on to the month; the day is picked from its list.
+  await page.keyboard.type("03");
+  const day = dialog.locator(".birth_part").nth(2);
+  await day.locator(".birth_toggle").click();
+  await day.getByRole("button", { name: "14", exact: true }).click();
   await expect(dialog.getByLabel("일", { exact: true })).toHaveValue("14");
   await submit.click();
   await expect(dialog).toBeHidden();
@@ -216,7 +228,15 @@ test("an underage submission is refused and SAFE stays on", async ({
   await dialog.getByRole("radio", { name: "여성" }).check();
   const young = new Date();
   young.setUTCFullYear(young.getUTCFullYear() - 10);
-  await dialog.getByLabel("달력").fill(young.toISOString().slice(0, 10));
+  await dialog
+    .getByLabel("연", { exact: true })
+    .fill(String(young.getUTCFullYear()));
+  await dialog
+    .getByLabel("월", { exact: true })
+    .fill(String(young.getUTCMonth() + 1));
+  await dialog
+    .getByLabel("일", { exact: true })
+    .fill(String(young.getUTCDate()));
   await dialog.getByRole("button", { name: "확인" }).click();
   await expect(
     dialog.getByText("만 20세 미만은 성인 콘텐츠를 이용할 수 없어요."),

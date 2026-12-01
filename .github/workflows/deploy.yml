@@ -1,0 +1,63 @@
+name: Deploy
+# Builds the backend and AI images, pushes them to GHCR tagged with the commit, and has the
+# production VM pull and restart them. The VM only runs images; it never builds.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "ai/**"
+      - "compose.prod.yaml"
+      - ".github/workflows/deploy.yml"
+  workflow_dispatch:
+# One deploy at a time; a newer push waits for the running one.
+concurrency: deploy
+permissions:
+  contents: read
+  packages: write
+env:
+  IMAGE: ghcr.io/dopamine-official/dopia-core
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push images
+        run: |
+          for service in backend ai; do
+            docker build -t "$IMAGE-$service:$GITHUB_SHA" "$service"
+            docker push "$IMAGE-$service:$GITHUB_SHA"
+          done
+      - name: Pull and restart on the VM
+        env:
+          VM_HOST: ${{ secrets.VM_HOST }}
+          VM_SSH_KEY: ${{ secrets.VM_SSH_KEY }}
+          VM_KNOWN_HOSTS: ${{ secrets.VM_KNOWN_HOSTS }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p ~/.ssh
+          (umask 077; printf '%s\n' "$VM_SSH_KEY" > ~/.ssh/id_ed25519)
+          printf '%s\n' "$VM_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          scp compose.prod.yaml "deploy@$VM_HOST:dopia/compose.prod.yaml"
+          # The job token only lives as long as this job, which is all the pull needs.
+          printf '%s' "$GHCR_TOKEN" | ssh "deploy@$VM_HOST" "docker login ghcr.io -u $GITHUB_ACTOR --password-stdin"
+          ssh "deploy@$VM_HOST" "RELEASE=$GITHUB_SHA bash -se" <<'REMOTE'
+          set -euo pipefail
+          cd ~/dopia
+          sed -i '/^APP_RELEASE=/d' .env
+          echo "APP_RELEASE=$RELEASE" >> .env
+          docker compose -f compose.prod.yaml pull -q backend ai
+          docker compose -f compose.prod.yaml up -d --remove-orphans
+          # Fail the deploy when a server does not come up, instead of leaving it crash-looping.
+          for url in http://backend:8080/actuator/health http://ai:8100/health; do
+            docker run --rm --network dopia_default curlimages/curl:8.11.1 \
+              -fsS -o /dev/null --retry 30 --retry-delay 2 --retry-all-errors "$url"
+          done
+          # Keep the 20GB disk from filling with old releases.
+          docker image prune -af --filter until=72h
+          REMOTE

@@ -1,17 +1,19 @@
 name: Deploy
-# Builds the backend and AI images, pushes them to GHCR tagged with the commit, and has the
-# production VM pull and restart them. The VM only runs images; it never builds.
+# Builds the backend and AI images, pushes them to GHCR tagged with the commit, and has a VM
+# pull and restart them: main goes to the production VM, dev to the dev VM. A VM only runs
+# images; it never builds.
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
     paths:
       - "backend/**"
       - "ai/**"
       - "compose.prod.yaml"
+      - "compose.dev.yaml"
       - ".github/workflows/deploy.yml"
   workflow_dispatch:
-# One deploy at a time; a newer push waits for the running one.
-concurrency: deploy
+# One deploy per server at a time; a newer push waits for the running one.
+concurrency: deploy-${{ github.ref_name }}
 permissions:
   contents: read
   packages: write
@@ -19,6 +21,8 @@ env:
   IMAGE: ghcr.io/dopamine-official/dopia-core
 jobs:
   deploy:
+    # A manual run from any other branch has no server to go to.
+    if: github.ref_name == 'main' || github.ref_name == 'dev'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -35,27 +39,30 @@ jobs:
           done
       - name: Pull and restart on the VM
         env:
-          VM_HOST: ${{ secrets.VM_HOST }}
-          VM_SSH_KEY: ${{ secrets.VM_SSH_KEY }}
-          VM_KNOWN_HOSTS: ${{ secrets.VM_KNOWN_HOSTS }}
+          VM_HOST: ${{ github.ref_name == 'main' && secrets.VM_HOST || secrets.DEV_VM_HOST }}
+          VM_SSH_KEY: ${{ github.ref_name == 'main' && secrets.VM_SSH_KEY || secrets.DEV_VM_SSH_KEY }}
+          VM_KNOWN_HOSTS: ${{ github.ref_name == 'main' && secrets.VM_KNOWN_HOSTS || secrets.DEV_VM_KNOWN_HOSTS }}
+          COMPOSE: ${{ github.ref_name == 'main' && 'compose.prod.yaml' || 'compose.dev.yaml' }}
+          # <compose project name>_default
+          NETWORK: ${{ github.ref_name == 'main' && 'dopia_default' || 'dopia-dev_default' }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir -p ~/.ssh
           (umask 077; printf '%s\n' "$VM_SSH_KEY" > ~/.ssh/id_ed25519)
           printf '%s\n' "$VM_KNOWN_HOSTS" > ~/.ssh/known_hosts
-          scp compose.prod.yaml "deploy@$VM_HOST:dopia/compose.prod.yaml"
+          scp "$COMPOSE" "deploy@$VM_HOST:dopia/$COMPOSE"
           # The job token only lives as long as this job, which is all the pull needs.
           printf '%s' "$GHCR_TOKEN" | ssh "deploy@$VM_HOST" "docker login ghcr.io -u $GITHUB_ACTOR --password-stdin"
-          ssh "deploy@$VM_HOST" "RELEASE=$GITHUB_SHA bash -se" <<'REMOTE'
+          ssh "deploy@$VM_HOST" "RELEASE=$GITHUB_SHA COMPOSE=$COMPOSE NETWORK=$NETWORK bash -se" <<'REMOTE'
           set -euo pipefail
           cd ~/dopia
           sed -i '/^APP_RELEASE=/d' .env
           echo "APP_RELEASE=$RELEASE" >> .env
-          docker compose -f compose.prod.yaml pull -q backend ai
-          docker compose -f compose.prod.yaml up -d --remove-orphans
+          docker compose -f "$COMPOSE" pull -q backend ai
+          docker compose -f "$COMPOSE" up -d --remove-orphans
           # Fail the deploy when a server does not come up, instead of leaving it crash-looping.
           for url in http://backend:8080/actuator/health http://ai:8100/health; do
-            docker run --rm --network dopia_default curlimages/curl:8.11.1 \
+            docker run --rm --network "$NETWORK" curlimages/curl:8.11.1 \
               -fsS -o /dev/null --retry 30 --retry-delay 2 --retry-all-errors "$url"
           done
           # Keep the 20GB disk from filling with old releases.

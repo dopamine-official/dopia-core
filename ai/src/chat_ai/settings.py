@@ -17,6 +17,21 @@ from chat_ai.prompt.assembler import PROMPT_KEYS, TemplateError, load_prompt
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 ROUTE_NAMES = ("chat_general", "chat_adult", "compact")
+# Request fields the route's own keys or the code already set. A route's `params` may not repeat
+# them: the call would fail on every request, or silently override the route.
+RESERVED_PARAMS = (
+    "model",
+    "messages",
+    "contents",
+    "system",
+    "system_instruction",
+    "stream",
+    "timeout",
+    "http_options",
+    "max_tokens",
+    "max_completion_tokens",
+    "max_output_tokens",
+)
 
 
 class SettingsError(Exception):
@@ -35,7 +50,6 @@ class Route:
 
 @dataclass(frozen=True)
 class Settings:
-    app_env: str
     app_release: str
     port: int
     chat_request_timeout_seconds: float
@@ -77,6 +91,12 @@ def _env(name: str, default: str | None = None) -> str | None:
     return value.strip()
 
 
+def _key(name: str) -> str | None:
+    """A secret key, named DEV_<name> or PROD_<name>. A deployment sets only its own; with both
+    set (a local .env.local) the dev key wins, so local runs never spend or record as prod."""
+    return _env(f"DEV_{name}") or _env(f"PROD_{name}")
+
+
 def _float_env(name: str, default: float, missing: list[str]) -> float:
     raw = _env(name)
     if raw is None:
@@ -109,6 +129,10 @@ def load_routes(path: Path, missing: list[str]) -> dict[str, Route]:
         params = raw.get("params") or {}
         if not isinstance(params, dict):
             missing.append(f"routes.{name}.params must be a mapping in {path.name}")
+            continue
+        reserved = [k for k in RESERVED_PARAMS if k in params]
+        if reserved:
+            missing.extend(f"routes.{name}.params.{k} is not allowed in {path.name}" for k in reserved)
             continue
         routes[name] = Route(
             name=name,
@@ -149,15 +173,15 @@ def load_settings(env_file: Path | None = None) -> Settings:
         if route.provider == "fake":
             continue
         env_name = f"{route.provider.upper()}_API_KEY"
-        api_key = _env(env_name)
+        api_key = _key(env_name)
         if api_key is None:
-            if env_name not in missing:
-                missing.append(env_name)
+            item = f"DEV_{env_name} or PROD_{env_name}"
+            if item not in missing:
+                missing.append(item)
             continue
         provider_api_keys[route.provider] = api_key
 
     settings = Settings(
-        app_env=_env("APP_ENV", "dev") or "dev",
         app_release=_env("APP_RELEASE") or _env("RAILWAY_GIT_COMMIT_SHA") or "local",
         port=int(_env("PORT", "8100") or "8100"),
         chat_request_timeout_seconds=_float_env("CHAT_REQUEST_TIMEOUT_SECONDS", 90.0, missing),
@@ -166,7 +190,7 @@ def load_settings(env_file: Path | None = None) -> Settings:
         prompt_dir=prompt_dir,
         routes=routes,
         provider_api_keys=provider_api_keys,
-        posthog_api_key=_env("POSTHOG_API_KEY"),
+        posthog_api_key=_key("POSTHOG_API_KEY"),
         posthog_host=_env("POSTHOG_HOST"),
     )
     if missing:

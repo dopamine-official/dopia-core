@@ -1,40 +1,96 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { api, readStream, request } from "@/lib/api";
-import { ApiError, roomSchema, type Message } from "@/lib/contracts";
+import { ApiError, roomSchema, type Message, type Room } from "@/lib/contracts";
+import { errorCode, track } from "@/lib/analytics";
 import { errorMessageKey } from "@/lib/errors";
-import { useSession } from "./providers";
-import { ErrorState, Icon, Loading, Modal, ProfileMenu } from "./ui";
-import { DeleteChatModal, RecentChats, type RecentChat } from "./recent-chats";
+import {
+  markStatusChanges,
+  splitStatusWindow,
+  visibleWhileStreaming,
+} from "@/lib/status-window";
+import {
+  holdBackSceneImage,
+  splitSceneImages,
+  type SceneImage,
+  type ScenePart,
+} from "@/lib/scene-images";
+import { Screen } from "./page";
+import { useMembersOnly, useSession } from "./providers";
+import { ErrorState, Icon, Loading, ProfileMenu } from "./ui";
+import { type RecentChat } from "./recent-chats";
+import { Sidebar, useSidebar } from "./sidebar";
 
 type Pending = { client_message_id: string; content: string };
+function readPending(key: string): Pending | null {
+  try {
+    const saved = JSON.parse(
+      sessionStorage.getItem(key) ?? "null",
+    ) as Pending | null;
+    if (saved?.client_message_id && typeof saved.content === "string")
+      return saved;
+  } catch {
+    sessionStorage.removeItem(key);
+  }
+  return null;
+}
+/** 1-based order of a user message among this room's saved user messages (TRACKING-PLAN 5-4). */
+function turnIndex(room: Room | undefined, clientMessageId: string) {
+  const users = (room?.messages ?? []).filter(
+    (message) => message.role === "user" && message.turn_status !== "failed",
+  );
+  const found = users.findIndex(
+    (message) => message.client_message_id === clientMessageId,
+  );
+  return found === -1 ? users.length + 1 : found + 1;
+}
 export function Chat({ roomId }: { roomId: string }) {
-  const { account, locale, t, notice, openLogin } = useSession();
+  // Chat is for members: a guest goes to the login modal over home and comes back here.
+  const member = useMembersOnly(`/chats/${roomId}`);
+  if (!member) return null;
+  return (
+    <Screen page="chat_room">
+      <ChatRoom roomId={roomId} />
+    </Screen>
+  );
+}
+function ChatRoom({ roomId }: { roomId: string }) {
+  const { account, locale, t, notice } = useSession();
   const query = useQueryClient();
   const router = useRouter();
-  const [menu, setMenu] = useState(false);
-  const [deleteTarget, setDeleteTarget] = useState<RecentChat | null>(null);
-  const [draft, setDraft] = useState("");
-  const [pending, setPending] = useState<Pending | null>(null);
+  const sidebar = useSidebar();
+  const storageKey = `dopia:draft:${account.account_id}:${roomId}`;
+  const pendingKey = `${storageKey}:pending`;
+  // Chat is keyed by room and sits under a subtree keyed by account, so these keys never
+  // change for one instance: read what this tab saved once, at mount.
+  const [saved] = useState(() => ({
+    draft: sessionStorage.getItem(storageKey) ?? "",
+    pending: readPending(pendingKey),
+  }));
+  const [draft, setDraft] = useState(saved.draft);
+  const [pending, setPending] = useState<Pending | null>(saved.pending);
   const [partial, setPartial] = useState("");
+  // The model refused and the reply is being asked for again; told only on a live stream.
+  const [regenerating, setRegenerating] = useState(false);
   const [error, setError] = useState("");
   const [atBottom, setAtBottom] = useState(true);
-  const pendingRef = useRef<Pending | null>(null);
-  const draftRef = useRef("");
-  const sending = useRef(false);
+  const pendingRef = useRef<Pending | null>(saved.pending);
+  const draftRef = useRef(saved.draft);
+  const sending = useRef(saved.pending !== null);
   const disposed = useRef(false);
   const controller = useRef<AbortController | null>(null);
   const follow = useRef(true);
   const firstScroll = useRef(true);
-  const restored = useRef(false);
+  const restored = useRef(saved.pending !== null);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const scene = useRef<HTMLElement>(null);
   const composing = useRef(false);
-  const storageKey = `dopia:draft:${account.account_id}:${roomId}`;
-  const pendingKey = `${storageKey}:pending`;
+  const viewed = useRef(false);
+  const redirected = useRef(false);
+  const retrying = useRef(false);
   const key = ["room", account.account_id, roomId, locale];
   const result = useQuery({
     queryKey: key,
@@ -42,19 +98,42 @@ export function Chat({ roomId }: { roomId: string }) {
     refetchInterval: (query) =>
       query.state.data?.generating || pendingRef.current ? 600 : false,
   });
+  /** Sent once however the room turns out gone: first read, a later refetch, or a send. */
+  const recordRedirect = useCallback(
+    (code: string) => {
+      if (redirected.current) return;
+      redirected.current = true;
+      track("chat_room_redirected", "chat_room", { room_id: roomId, code });
+    },
+    [roomId],
+  );
   function updateDraft(value: string) {
     draftRef.current = value;
     setDraft(value);
     sessionStorage.setItem(storageKey, value);
   }
-  function finishPending(failed: boolean, message = "chat.failed") {
+  function finishPending(
+    failed: boolean,
+    message = "chat.failed",
+    code = "unknown",
+  ) {
     const current = pendingRef.current;
     if (!current) return;
+    // Runs once per send: pendingRef is cleared right below.
+    if (failed)
+      track("message_reply_failed", "chat_room", { room_id: roomId, code });
+    else
+      track("message_reply_completed", "chat_room", {
+        room_id: roomId,
+        character_id: result.data?.character.id ?? null,
+        turn_index: turnIndex(result.data, current.client_message_id),
+      });
     pendingRef.current = null;
     restored.current = false;
     sending.current = false;
     setPending(null);
     setPartial("");
+    setRegenerating(false);
     sessionStorage.removeItem(pendingKey);
     if (failed) {
       updateDraft(
@@ -67,27 +146,11 @@ export function Chat({ roomId }: { roomId: string }) {
   useEffect(() => {
     disposed.current = false;
     firstScroll.current = true;
-    const value = sessionStorage.getItem(storageKey) ?? "";
-    draftRef.current = value;
-    setDraft(value);
-    try {
-      const saved = JSON.parse(
-        sessionStorage.getItem(pendingKey) ?? "null",
-      ) as Pending | null;
-      if (saved?.client_message_id && typeof saved.content === "string") {
-        pendingRef.current = saved;
-        restored.current = true;
-        sending.current = true;
-        setPending(saved);
-      }
-    } catch {
-      sessionStorage.removeItem(pendingKey);
-    }
     return () => {
       disposed.current = true;
       controller.current?.abort();
     };
-  }, [storageKey, pendingKey]);
+  }, []);
   useEffect(() => {
     const current = pendingRef.current;
     const user = result.data?.messages.find(
@@ -96,7 +159,11 @@ export function Chat({ roomId }: { roomId: string }) {
         value.role === "user",
     );
     if (user?.turn_status === "failed")
-      finishPending(true, errorMessageKey(new ApiError(user.error_code ?? "", 0), "chat.failed"));
+      finishPending(
+        true,
+        errorMessageKey(new ApiError(user.error_code ?? "", 0), "chat.failed"),
+        user.error_code ?? "unknown",
+      );
     else if (user?.turn_status === "completed") finishPending(false);
     else if (result.data && current && restored.current && !user)
       finishPending(true);
@@ -104,17 +171,42 @@ export function Chat({ roomId }: { roomId: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [result.data]);
   useEffect(() => {
+    // The first settled read of this room (TRACKING-PLAN 5-1, 5-2); later refetches are not views.
+    if (viewed.current || result.isPending) return;
+    viewed.current = true;
+    // A room that is gone or not this account's is recorded as a redirect below, not a view.
+    if (!(
+      result.error instanceof ApiError &&
+      [401, 403, 404].includes(result.error.status)
+    ))
+      track("chat_room_viewed", "chat_room", {
+        room_id: roomId,
+        character_id: result.data?.character.id ?? null,
+        load_result: result.isError ? "failed" : "loaded",
+      });
+  }, [result.isPending, result.isError, result.error, result.data, roomId]);
+  useEffect(() => {
+    // A manual retry of a failed room read settles here (TRACKING-PLAN 3-19).
+    if (!retrying.current || result.isFetching) return;
+    retrying.current = false;
+    track("retry_finished", "chat_room", {
+      target: "chat_room",
+      result: result.isError ? "failed" : "loaded",
+    });
+  }, [result.isFetching, result.isError]);
+  useEffect(() => {
     if (
       result.error instanceof ApiError &&
       [401, 403, 404].includes(result.error.status)
     ) {
+      if (result.error.status !== 401) recordRedirect(result.error.code);
       controller.current?.abort();
       sessionStorage.removeItem(storageKey);
       sessionStorage.removeItem(pendingKey);
       notice(t(errorMessageKey(result.error)));
       router.replace("/");
     }
-  }, [result.error, router, storageKey, pendingKey, notice, t]);
+  }, [result.error, router, storageKey, pendingKey, notice, t, recordRedirect]);
   useEffect(() => {
     const element = scene.current;
     if (element && result.data && (follow.current || firstScroll.current)) {
@@ -122,7 +214,7 @@ export function Chat({ roomId }: { roomId: string }) {
       firstScroll.current = false;
     }
   }, [result.data, partial, pending]);
-  async function send() {
+  async function send(method: "button" | "enter") {
     const content = draftRef.current.trim();
     if (
       !content ||
@@ -132,6 +224,17 @@ export function Chat({ roomId }: { roomId: string }) {
       !result.data
     )
       return;
+    track("message_send_clicked", "chat_room", {
+      room_id: roomId,
+      character_id: result.data.character.id,
+      method,
+      // Characters as people see them: an emoji counts once, not as two UTF-16 units.
+      length: Array.from(
+        new Intl.Segmenter(locale, { granularity: "grapheme" }).segment(
+          content,
+        ),
+      ).length,
+    });
     const current = { client_message_id: crypto.randomUUID(), content };
     pendingRef.current = current;
     restored.current = false;
@@ -160,15 +263,21 @@ export function Chat({ roomId }: { roomId: string }) {
           void query.invalidateQueries({
             queryKey: ["room", account.account_id, roomId],
           });
-        else if (event.event === "token")
+        else if (event.event === "retrying") setRegenerating(true);
+        else if (event.event === "token") {
+          setRegenerating(false);
           setPartial((value) => value + event.data.text);
-        else if (event.event === "completed") {
+        } else if (event.event === "completed") {
           setPartial(event.data.content);
           void query.invalidateQueries({
             queryKey: ["room", account.account_id, roomId],
           });
         } else if (event.event === "failed") {
-          finishPending(true, errorMessageKey(new ApiError(event.data.code, 0), "chat.failed"));
+          finishPending(
+            true,
+            errorMessageKey(new ApiError(event.data.code, 0), "chat.failed"),
+            event.data.code,
+          );
           void query.invalidateQueries({
             queryKey: ["room", account.account_id, roomId],
           });
@@ -176,14 +285,18 @@ export function Chat({ roomId }: { roomId: string }) {
       });
     } catch (error) {
       if (disposed.current || abort.signal.aborted) return;
+      // The stream is gone, and with it the word on whether the model is still being asked again.
+      setRegenerating(false);
       const message = errorMessageKey(error, "chat.failed");
       if (error instanceof ApiError && error.status === 401) {
         // Identity recovery already failed or switched users; do not start
         // another request for the previous account's pending work.
-        if (error.code !== "account_changed") finishPending(true, message);
+        if (error.code !== "account_changed")
+          finishPending(true, message, error.code);
         return;
       }
       if (error instanceof ApiError && [403, 404].includes(error.status)) {
+        recordRedirect(error.code);
         controller.current?.abort();
         sessionStorage.removeItem(storageKey);
         sessionStorage.removeItem(pendingKey);
@@ -192,8 +305,9 @@ export function Chat({ roomId }: { roomId: string }) {
         return;
       }
       if (error instanceof ApiError && [409, 422, 429].includes(error.status)) {
-        finishPending(true, message);
-        if (error.status === 409) void query.invalidateQueries({ queryKey: key });
+        finishPending(true, message, error.code);
+        if (error.status === 409)
+          void query.invalidateQueries({ queryKey: key });
         return;
       }
       try {
@@ -205,17 +319,19 @@ export function Chat({ roomId }: { roomId: string }) {
             message.client_message_id === current.client_message_id &&
             message.role === "user",
         );
-        if (!user || user.turn_status === "failed") finishPending(true, message);
+        if (!user || user.turn_status === "failed")
+          finishPending(true, message, user?.error_code ?? errorCode(error));
         else if (user.turn_status === "completed") finishPending(false);
         // A generating turn stays locked and is polled until its terminal state.
       } catch {
-        if (!disposed.current) finishPending(true, message);
+        if (!disposed.current) finishPending(true, message, errorCode(error));
       }
     }
   }
   function addAction() {
     const input = textarea.current;
     if (!input) return;
+    track("action_button_clicked", "chat_room", { room_id: roomId });
     const start = input.selectionStart;
     const end = input.selectionEnd;
     if (draftRef.current.length + 2 > 4000) return;
@@ -242,6 +358,14 @@ export function Chat({ roomId }: { roomId: string }) {
     result.data?.messages.filter(
       (message) => message.turn_status !== "failed",
     ) ?? [];
+  // Each message's view of the character's last status window before it.
+  const previousStatuses: (string | null)[] = [];
+  let lastStatus: string | null = null;
+  for (const message of savedMessages) {
+    previousStatuses.push(lastStatus);
+    if (message.role === "assistant")
+      lastStatus = splitStatusWindow(message.content).status ?? lastStatus;
+  }
   const hasPendingUser = savedMessages.some(
     (message) => message.client_message_id === pending?.client_message_id,
   );
@@ -251,14 +375,26 @@ export function Chat({ roomId }: { roomId: string }) {
       message.role === "assistant",
   );
   const generating = !!pending || !!result.data?.generating;
+  const sceneImages = result.data?.character.images ?? [];
+  const streamingParts = splitSceneImages(
+    holdBackSceneImage(visibleWhileStreaming(partial)),
+    sceneImages,
+  );
+  // A picture gets its height only once it loads, after the scroll effect has run.
+  const keepBottom = () => {
+    if (follow.current && scene.current)
+      scene.current.scrollTop = scene.current.scrollHeight;
+  };
   return (
     <div className="chat_page">
       <header className="chat_header">
+        {/* On a wide screen with the sidebar open, the sidebar's own button folds it and this
+            one is hidden (globals.css). The logo sits in the sidebar or the drawer. */}
         <button
-          className="icon_button"
+          className="icon_button sidebar_opener"
           aria-label={t("common.menu")}
-          aria-expanded={menu}
-          onClick={() => setMenu(true)}
+          aria-expanded={sidebar.open}
+          onClick={() => sidebar.toggle(!sidebar.open)}
         >
           <Icon name="menu" />
         </button>
@@ -271,48 +407,24 @@ export function Chat({ roomId }: { roomId: string }) {
           )}
         </div>
         <div className="header_actions">
-          {account.is_guest ? (
-            <button
-              type="button"
-              className="login_link"
-              aria-haspopup="dialog"
-              onClick={() => openLogin({ returnTo: `/chats/${roomId}` })}
-            >
-              {t("account.login.button")}
-            </button>
-          ) : (
-            <ProfileMenu />
-          )}
+          <ProfileMenu />
         </div>
       </header>
-      {menu && (
-        <Modal
-          drawer
-          title={t("common.recent")}
-          titleContent={
-            <Link className="brand" href="/" onNavigate={() => setMenu(false)}>
-              {t("common.brand")}
-            </Link>
-          }
-          onClose={() => setMenu(false)}
-        >
-          <RecentChats
-            currentId={roomId}
-            onNavigate={() => setMenu(false)}
-            onDelete={(chat) => {
-              setMenu(false);
-              setDeleteTarget(chat);
-            }}
-          />
-        </Modal>
-      )}
-      {deleteTarget && (
-        <DeleteChatModal
-          chat={deleteTarget}
-          onClose={() => setDeleteTarget(null)}
-          onDeleted={leaveDeletedRoom}
-        />
-      )}
+      <Sidebar
+        state={sidebar}
+        currentId={roomId}
+        onDeleted={leaveDeletedRoom}
+        drawerTitle={
+          <Link
+            className="brand"
+            href="/"
+            onClick={() => track("logo_clicked", "chat_room")}
+            onNavigate={sidebar.closeDrawer}
+          >
+            {t("common.brand")}
+          </Link>
+        }
+      />
       <main
         id="main"
         ref={scene}
@@ -328,7 +440,15 @@ export function Chat({ roomId }: { roomId: string }) {
         {result.isPending ? (
           <Loading />
         ) : result.isError ? (
-          <ErrorState error={result.error} retry={() => void result.refetch()} />
+          <ErrorState
+            error={result.error}
+            retry={() => {
+              if (retrying.current) return;
+              retrying.current = true;
+              track("retry_clicked", "chat_room", { target: "chat_room" });
+              void result.refetch();
+            }}
+          />
         ) : (
           <>
             <p className="ai_notice">{t("chat.notice")}</p>
@@ -336,12 +456,6 @@ export function Chat({ roomId }: { roomId: string }) {
               <p className="setting_label">
                 {t("chat.setting")} <span>〈 1 / 1 〉</span>
               </p>
-              <div className="conversation_art">
-                <img
-                  src={result.data.character.image_url}
-                  alt={result.data.character.name}
-                />
-              </div>
               <div
                 className="message_list"
                 role="log"
@@ -349,8 +463,18 @@ export function Chat({ roomId }: { roomId: string }) {
                 aria-live="polite"
                 aria-relevant="additions text"
               >
-                {savedMessages.map((message) => (
-                  <Bubble key={message.id} message={message} locale={locale} />
+                {savedMessages.map((message, index) => (
+                  <Bubble
+                    key={message.id}
+                    message={message}
+                    previousStatus={previousStatuses[index]}
+                    locale={locale}
+                    // The room's first message is the creator's text, not a reply: no pictures.
+                    {...(index === 0 && message.client_message_id === null
+                      ? { images: [] }
+                      : { images: sceneImages, saved: true })}
+                    onImageLoad={keepBottom}
+                  />
                 ))}
                 {pending && !hasPendingUser && (
                   <Bubble
@@ -364,21 +488,24 @@ export function Chat({ roomId }: { roomId: string }) {
                       error_code: null,
                     }}
                     locale={locale}
+                    images={[]}
                   />
                 )}
-                {partial && !hasPendingReply ? (
-                  <p className="message assistant streaming" aria-live="off">
-                    <MessageText content={partial} />
-                  </p>
+                {streamingParts.length && !hasPendingReply ? (
+                  <div className="message_wrap assistant" aria-live="off">
+                    <SceneParts
+                      parts={streamingParts}
+                      onImageLoad={keepBottom}
+                    />
+                  </div>
                 ) : generating && !hasPendingReply ? (
-                  <div
-                    className="typing"
-                    role="status"
-                    aria-label={t("chat.generating")}
-                  >
-                    <span />
-                    <span />
-                    <span />
+                  <div className="typing" role="status">
+                    {t(regenerating ? "chat.regenerating" : "chat.generating")}
+                    <span className="typing_dots" aria-hidden="true">
+                      <span />
+                      <span />
+                      <span />
+                    </span>
                   </div>
                 ) : null}
               </div>
@@ -391,6 +518,7 @@ export function Chat({ roomId }: { roomId: string }) {
           className="scroll_bottom icon_button"
           aria-label={t("chat.bottom")}
           onClick={() => {
+            track("scroll_bottom_clicked", "chat_room", { room_id: roomId });
             if (scene.current)
               scene.current.scrollTo({
                 top: scene.current.scrollHeight,
@@ -406,7 +534,7 @@ export function Chat({ roomId }: { roomId: string }) {
         className="composer"
         onSubmit={(event) => {
           event.preventDefault();
-          void send();
+          void send("button");
         }}
       >
         <textarea
@@ -433,7 +561,7 @@ export function Chat({ roomId }: { roomId: string }) {
               event.keyCode !== 229
             ) {
               event.preventDefault();
-              void send();
+              void send("enter");
             }
           }}
         />
@@ -487,12 +615,82 @@ function MessageText({ content }: { content: string }) {
     ),
   );
 }
-function Bubble({ message, locale }: { message: Message; locale: string }) {
+/** A reply's text and pictures, one under another: each text its own bubble. */
+function SceneParts({
+  parts,
+  onImageLoad,
+}: {
+  parts: ScenePart[];
+  onImageLoad?: () => void;
+}) {
+  return parts.map((part, index) =>
+    part.type === "text" ? (
+      <p className="message assistant" key={index}>
+        <MessageText content={part.text} />
+      </p>
+    ) : (
+      <img
+        className="scene_image"
+        key={index}
+        src={part.image_url}
+        alt={part.name}
+        // Fetched only near the screen: a long room does not download every picture at once.
+        loading="lazy"
+        onLoad={onImageLoad}
+        // A picture whose file is gone leaves no broken frame behind.
+        onError={(event) => {
+          event.currentTarget.hidden = true;
+        }}
+      />
+    ),
+  );
+}
+function Bubble({
+  message,
+  previousStatus = null,
+  locale,
+  images,
+  saved,
+  onImageLoad,
+}: {
+  message: Message;
+  /** The status window of the character's reply before this one, to mark what changed. */
+  previousStatus?: string | null;
+  locale: string;
+  images: SceneImage[];
+  /** Read from the room, so its picture addresses are the server's (lib/scene-images.ts). */
+  saved?: boolean;
+  onImageLoad?: () => void;
+}) {
+  const { t } = useSession();
+  // Only the character writes a status window; a user's text is shown as typed.
+  const { body, status } =
+    message.role === "assistant"
+      ? splitStatusWindow(message.content)
+      : { body: message.content, status: null };
   return (
     <div className={`message_wrap ${message.role}`}>
-      <p className={`message ${message.role}`}>
-        <MessageText content={message.content} />
-      </p>
+      {message.role === "assistant" ? (
+        <SceneParts
+          parts={splitSceneImages(body, images, saved)}
+          onImageLoad={onImageLoad}
+        />
+      ) : (
+        body && (
+          <p className="message user">
+            <MessageText content={body} />
+          </p>
+        )
+      )}
+      {status && (
+        <p
+          className="status_window"
+          role="note"
+          aria-label={t("chat.status_window")}
+        >
+          {markStatusChanges(previousStatus, status)}
+        </p>
+      )}
       <time dateTime={message.created_at}>
         {new Intl.DateTimeFormat(locale, {
           hour: "numeric",

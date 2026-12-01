@@ -19,12 +19,19 @@ npx pnpm@10.28.2 install --frozen-lockfile
 npm run dev
 ```
 
-환경변수, API 키, 외부 서비스 계정은 필요하지 않습니다. 현재 환경의 npm 네트워크 제한 때문에 기존 로컬 패키지의 동일 버전을 작업 폴더로 복사해 검증했습니다. 프로젝트 코드에는 해당 외부 폴더 경로에 대한 의존성이 없습니다.
+기본 실행에는 환경변수, API 키, 외부 서비스 계정이 필요하지 않습니다. PostHog 기록은 아래 값을 넣었을 때만 켜집니다. 기록은 같은 주소의 `/ingest`를 거쳐 PostHog로 갑니다. 이 경로는 방문자 IP를 넘기고 앱 쿠키는 넘기지 않습니다.
+
+| 변수                                                                  | 값                                                                                                       |
+| --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_DEV_POSTHOG_API_KEY`, `NEXT_PUBLIC_PROD_POSTHOG_API_KEY` | PostHog Project API key(`phc_`로 시작)<br>배포 환경에는 그 환경의 키만 넣고, 둘 다 있으면 `DEV_` 키를 씀 |
+| `NEXT_PUBLIC_APP_RELEASE`                                             | 배포 버전, 기본값 `local`                                                                                |
+
+자동화 브라우저(headless)는 PostHog가 봇으로 판단해 기록하지 않습니다. 현재 환경의 npm 네트워크 제한 때문에 기존 로컬 패키지의 동일 버전을 작업 폴더로 복사해 검증했습니다. 프로젝트 코드에는 해당 외부 폴더 경로에 대한 의존성이 없습니다.
 
 ## 구현 범위
 
 - 홈의 캐릭터 카드, 배너, 최근 대화, 반응형 사이드바
-- 게스트 식별, Google/Apple별 모의 로그인, 로그인 시 게스트 대화 이관
+- 게스트 식별, Google 모의 로그인, 회원 전용 채팅(게스트는 카드를 누르면 로그인 모달)
 - 프로필 닉네임·사진 수정, 로그아웃, 탈퇴
 - 캐릭터별 대화방, 준비된 응답의 SSE 스트리밍
 - 전송 중 새 초안 작성, 한글 조합 입력, 행동 묘사, 스크롤 따라가기
@@ -32,7 +39,7 @@ npm run dev
 - 로컬 저장, 테스트 데이터 초기화, 정상·빈 목록·오류·느린 응답 시나리오
 - 세 언어 번들, 언어별 캐릭터 콘텐츠, 날짜·숫자 표기, 번역 키 검사
 
-외부 LLM, OAuth, 결제, Supabase, PostHog, Langfuse를 호출하지 않습니다. 크레딧 영역·충전·턴 제한을 제외했습니다. 성인 캐릭터에는 비노골적인 예시 대화만 있습니다. 게스트와 신규 회원은 SAFE ON(`adult_mode: false`, `adult_verified: false`)으로 시작합니다. 게스트가 SAFE를 누르면 로그인으로 이동하고, 미인증 회원에게는 인증 필요 안내만 표시합니다. 인증된 회원만 SAFE 변경 API를 호출할 수 있고, 모의 API도 같은 조건을 검사합니다. 실제 성인 인증 절차는 아직 구현하지 않았으므로 일반 모의 로그인만으로 SAFE를 끌 수 없습니다. 이전 미리보기에서 저장한 게스트·미인증 계정의 SAFE OFF 값은 계정 조회 시 ON으로 보정하며 대화는 유지합니다.
+모의 모드에서는 외부 LLM, OAuth, 결제, Supabase를 호출하지 않습니다. 크레딧 영역·충전·턴 제한을 제외했습니다. 성인 캐릭터에는 비노골적인 예시 대화만 있습니다. 게스트와 신규 회원은 SAFE ON(`adult_mode: false`, `adult_verified: false`)으로 시작합니다. 게스트가 SAFE를 누르면 로그인으로 이동하고, 미인증 회원에게는 인증 필요 안내만 표시합니다. 인증된 회원만 SAFE 변경 API를 호출할 수 있고, 모의 API도 같은 조건을 검사합니다. 실제 성인 인증 절차는 아직 구현하지 않았으므로 일반 모의 로그인만으로 SAFE를 끌 수 없습니다. 이전 미리보기에서 저장한 게스트·미인증 계정의 SAFE OFF 값은 계정 조회 시 ON으로 보정하며 대화는 유지합니다.
 
 ## 화면 확인
 
@@ -51,10 +58,10 @@ npm run dev
 
 지역 목록과 기본값은 `src/i18n/regions/index.json`의 `default_region`, `default_locale`, `regions`에 있습니다. `regions/TW.json`은 `code`, `enabled`, `locale.default`, `locale.supported` 구조로 대만 배포 언어를 정의합니다. 개발 중 한국어를 추가하는 설정은 별도 `profiles.json`에 두고, 코드는 `regionConfig()`로 합쳐진 설정을 읽습니다. 가입 연령·법적 문서·운영 데이터 보존 정책은 이번 프로토타입에서 설정하지 않습니다.
 
-| profile | 기본 언어 | 지원 언어 |
-| --- | --- | --- |
-| `development` | 한국어 | 한국어, 대만 번체, 영어 |
-| `taiwan` | 대만 번체 | 대만 번체, 영어 |
+| profile       | 기본 언어 | 지원 언어               |
+| ------------- | --------- | ----------------------- |
+| `development` | 한국어    | 한국어, 대만 번체, 영어 |
+| `taiwan`      | 대만 번체 | 대만 번체, 영어         |
 
 대만 배포용 언어 설정:
 
@@ -80,18 +87,18 @@ tests/                계약 테스트와 브라우저 흐름 테스트
 
 화면은 `/api/v1/...` 요청과 명세의 JSON/SSE 계약을 사용합니다. MSW가 브라우저에서 요청을 처리하고 IndexedDB에 데이터를 저장합니다. 이후 `api.ts`와 초기화 부분에서 실제 서버로 연결할 수 있습니다. API 명세 출처는 별도 저장소의 `test-chat-spec/DOMAIN`입니다. 이미지와 배치의 원본은 그 저장소의 `REFERENCE/SCREEN`입니다. 스펙 원본은 이 모노레포에 포함하지 않습니다.
 
-| 경로 | 동작 |
-| --- | --- |
-| `POST /api/v1/account/guest` | 게스트 생성 또는 기존 사용자 ID 반환 |
-| `GET/PATCH /api/v1/account/me` | 프로필 조회/수정 |
-| `PATCH /api/v1/account/me/adult_mode` | 성인 인증된 회원의 SAFE 변경 |
-| `POST /api/v1/account/logout`, `/withdraw` | 로그아웃/탈퇴 후 새 게스트 ID 반환 |
-| `GET /api/v1/home` | 지역화된 홈 목록 |
-| `POST /api/v1/chats/open` | 기존 방 열기 또는 새 방 생성 |
-| `GET /api/v1/chats/recent` | 최근 대화 |
-| `GET/DELETE /api/v1/chats/:room_id` | 대화 조회/논리 삭제 |
-| `POST /api/v1/chats/:room_id/messages` | `accepted`, `token`, `completed`/`failed` SSE |
-| `/api/v1/mock/*` | 모의 로그인, 시나리오, 초기화, 로컬 이벤트 |
+| 경로                                       | 동작                                          |
+| ------------------------------------------ | --------------------------------------------- |
+| `POST /api/v1/account/guest`               | 게스트 생성 또는 기존 사용자 ID 반환          |
+| `GET/PATCH /api/v1/account/me`             | 프로필 조회/수정                              |
+| `PATCH /api/v1/account/me/adult_mode`      | 성인 인증된 회원의 SAFE 변경                  |
+| `POST /api/v1/account/logout`, `/withdraw` | 로그아웃/탈퇴 후 새 게스트 ID 반환            |
+| `GET /api/v1/home`                         | 지역화된 홈 목록                              |
+| `POST /api/v1/chats/open`                  | 기존 방 열기 또는 새 방 생성                  |
+| `GET /api/v1/chats/recent`                 | 최근 대화                                     |
+| `GET/DELETE /api/v1/chats/:room_id`        | 대화 조회/논리 삭제                           |
+| `POST /api/v1/chats/:room_id/messages`     | `accepted`, `token`, `completed`/`failed` SSE |
+| `/api/v1/mock/*`                           | 모의 로그인, 시나리오, 초기화, 로컬 이벤트    |
 
 실제 OAuth 리다이렉트·콜백 대신 `POST /api/v1/mock/login`을 사용합니다. 모의 요청 식별은 IndexedDB의 활성 계정과 `X-Preview-Account` 검증으로 구현했으며 HttpOnly 인증 쿠키를 구현한 것은 아닙니다. 일반 계약의 `X-Locale`, `X-Region`은 그대로 사용합니다. 모의 API가 시작되지 않은 직접 서버 호출에는 503이 반환됩니다.
 
@@ -107,7 +114,7 @@ GET 조회와 게스트 발급은 네트워크 오류·5xx에 한 번만 자동 
 - 언어 선택: localStorage. 작성 중인 글과 미확정 전송: 계정·방별 sessionStorage.
 - 로그아웃은 새 게스트로 전환하며 회원 데이터는 남깁니다. 같은 제공사로 다시 로그인하면 복구됩니다.
 - 탈퇴는 해당 모의 회원과 소유 대화를 로컬에서 삭제합니다. 전체 초기화는 이 앱의 데이터만 지웁니다.
-- 한 IndexedDB 트랜잭션 안에서 방 생성·전송·계정 이관을 처리합니다.
+- 한 IndexedDB 트랜잭션 안에서 방 생성·전송을 처리합니다.
 - 가짜 생성의 결과·완료 시각을 저장합니다. 탭을 닫아도 다음 조회가 완료 시각을 기준으로 상태를 확정합니다. 서버의 실제 백그라운드 작업은 아닙니다.
 - 이벤트는 메시지 본문 없이 최근 100건을 브라우저에만 저장합니다. 실제 분석 도구에는 전송하지 않습니다.
 - 프로필 사진 상한 2MB, 일반 응답 약 2.2초, 느린 응답 약 6.5초는 프로토타입용 값입니다.

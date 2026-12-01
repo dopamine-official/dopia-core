@@ -3,10 +3,14 @@
   "enabled": true,
   "locale": {
     "default": "zh-TW",
-    "supported": [
-      "zh-TW",
-      "en-US"
-    ]
+    "supported": ["zh-TW", "en-US"]
+  },
+  "age": {
+    "adult_age": 20,
+    "time_zone": "Asia/Taipei",
+    "verification_method": "birth_date_only",
+    "rating_mark_url": "/rating/restricted.svg",
+    "notice_key": "account.adult.notice_restricted"
   },
   "content": {
     "adult_mode_available": true

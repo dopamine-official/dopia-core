@@ -51,8 +51,23 @@ const call = (path: string, init: RequestInit = {}) =>
       ...init.headers,
     },
   });
+/** A room of a member: the guest agrees to the terms and logs in first (chat is for members). */
 async function room() {
   await call("/account/guest", { method: "POST" });
+  const me = await (await call("/account/me")).json();
+  await call("/account/me/consents", {
+    method: "POST",
+    body: JSON.stringify({
+      items: me.consent_items.map((item: { id: string; version: string }) => ({
+        id: item.id,
+        version: item.version,
+      })),
+    }),
+  });
+  await call("/mock/login", {
+    method: "POST",
+    body: JSON.stringify({ provider: "google" }),
+  });
   const response = await call("/chats/open", {
     method: "POST",
     body: JSON.stringify({ character_id: characters[0].id }),
@@ -64,22 +79,33 @@ describe("mock HTTP boundary", () => {
     const guest = await call("/account/guest", { method: "POST" });
     const issued = await guest.json();
     expect(issued).toEqual({ account_id: expect.any(String) });
-    const profile = accountSchema.parse(await (await call("/account/me")).json());
+    const profile = accountSchema.parse(
+      await (await call("/account/me")).json(),
+    );
     expect(profile).toMatchObject({
       account_id: issued.account_id,
       is_guest: true,
       adult_mode: false,
       adult_verified: false,
+      adult_verification_rejected: false,
+      consent_required: true,
+      consent_items: expect.any(Array),
     });
     const response = await call("/home", { headers: { "X-Locale": "en-US" } });
     expect(homeSchema.parse(await response.json()).sections[0].name).toBe(
       "Original characters",
     );
     expect(response.headers.get("cache-control")).toBe("private, no-store");
-    const invalid = await call("/chats/open", {
+    const bad = {
       method: "POST",
       body: JSON.stringify({ character_id: "bad" }),
-    });
+    };
+    // Like the server: who may chat comes before the body.
+    const refused = await call("/chats/open", bad);
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toMatchObject({ code: "consent_required" });
+    await room();
+    const invalid = await call("/chats/open", bad);
     expect(invalid.status).toBe(422);
     expect(await invalid.json()).toMatchObject({
       code: "invalid_input",
@@ -132,14 +158,17 @@ describe("mock HTTP boundary", () => {
               : "adult_verification_required",
         });
       }
-      expect(accountSchema.parse(await (await call("/account/me")).json()))
-        .toMatchObject({ adult_mode: false, adult_verified: false });
+      expect(
+        accountSchema.parse(await (await call("/account/me")).json()),
+      ).toMatchObject({ adult_mode: false, adult_verified: false });
       const adult = characters.find((value) => value.is_adult)!;
       const home = homeSchema.parse(await (await call("/home")).json());
-      expect(home.sections[0].characters.some((value) => value.id === adult.id))
-        .toBe(false);
-      expect(store.state!.events.some((value) => value.name === "safe_mode_changed"))
-        .toBe(false);
+      expect(
+        home.sections[0].characters.some((value) => value.id === adult.id),
+      ).toBe(false);
+      expect(
+        store.state!.events.some((value) => value.name === "safe_mode_changed"),
+      ).toBe(false);
     },
   );
   it("persists verified member SAFE changes and filters home using the saved value", async () => {
@@ -150,8 +179,9 @@ describe("mock HTTP boundary", () => {
     });
     const member = accountSchema.parse(await response.json());
     // Verification is a test fixture; the app has no verification shortcut.
-    store.state!.accounts.find((value) => value.account_id === member.account_id)!
-      .adult_verified = true;
+    store.state!.accounts.find(
+      (value) => value.account_id === member.account_id,
+    )!.adult_verified = true;
     const adult = characters.find((value) => value.is_adult)!;
     for (const adult_mode of [true, false]) {
       const changed = await call("/account/me/adult_mode", {
@@ -162,12 +192,18 @@ describe("mock HTTP boundary", () => {
       expect(accountSchema.parse(await changed.json())).toMatchObject({
         adult_mode,
         adult_verified: true,
+        adult_verification_rejected: false,
+        consent_required: true,
+        consent_items: expect.any(Array),
       });
-      expect(accountSchema.parse(await (await call("/account/me")).json()).adult_mode)
-        .toBe(adult_mode);
+      expect(
+        accountSchema.parse(await (await call("/account/me")).json())
+          .adult_mode,
+      ).toBe(adult_mode);
       const home = homeSchema.parse(await (await call("/home")).json());
-      expect(home.sections[0].characters.some((value) => value.id === adult.id))
-        .toBe(adult_mode);
+      expect(
+        home.sections[0].characters.some((value) => value.id === adult.id),
+      ).toBe(adult_mode);
     }
   });
   it("serves a real SSE stream, persists its result and replays the same send without duplication", async () => {

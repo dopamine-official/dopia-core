@@ -12,7 +12,11 @@ from chat_ai.app import create_app
 from chat_ai.llm.adapters.fake import FakeAdapter
 from chat_ai.observe.errors import NoopErrorReporter
 from chat_ai.observe.tracer import MemoryTracer
+from chat_ai.prompt.assembler import load_prompt
 from chat_ai.settings import ROOT_DIR, Route, Settings
+
+# Read from the template, so bumping its version needs no test edit.
+CHAT_PROMPT_VERSION = load_prompt("chat", ROOT_DIR / "prompt").version
 
 
 def make_settings(*, chat_timeout: float = 5.0, compact_timeout: float = 5.0, route_timeout: float = 5.0) -> Settings:
@@ -20,7 +24,6 @@ def make_settings(*, chat_timeout: float = 5.0, compact_timeout: float = 5.0, ro
         return Route(name=name, provider="fake", model=model, max_output_tokens=256, timeout_seconds=route_timeout)
 
     return Settings(
-        app_env="test",
         app_release="test-release",
         port=0,
         chat_request_timeout_seconds=chat_timeout,
@@ -71,14 +74,16 @@ def chat_body(**overrides: Any) -> dict[str, Any]:
             "personality": "calm, a little playful",
             "speech_style": "short sentences",
             "world_setting": "a small bookshop in Taipei",
+            "is_adult": False,
         },
+        "prologue": "*She looks up from the counter.* You came.",
         "history": [
             {"role": "user", "content": "hello"},
             {"role": "assistant", "content": "hey"},
         ],
         "summary": "",
         "user_input": "what are you reading?",
-        "generation": {"locale": "zh-TW", "adult_mode": False},
+        "generation": {"locale": "zh-TW"},
     }
     body.update(overrides)
     return body

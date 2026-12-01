@@ -5,6 +5,8 @@ import com.dopia.account.LocalDiskPhotoStorage
 import com.dopia.common.I18n
 import com.dopia.common.Identity
 import com.dopia.common.RequestLocale
+import com.dopia.common.RequiresConsent
+import com.dopia.common.RequiresMember
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.context.annotation.Configuration
 import org.springframework.core.MethodParameter
@@ -23,23 +25,42 @@ class WebConfig(
     private val storage: LocalDiskPhotoStorage,
     private val properties: AppProperties,
 ) : WebMvcConfigurer {
-
     override fun addArgumentResolvers(resolvers: MutableList<HandlerMethodArgumentResolver>) {
-        resolvers.add(object : HandlerMethodArgumentResolver {
-            override fun supportsParameter(parameter: MethodParameter) = parameter.parameterType == Identity::class.java
-            override fun resolveArgument(
-                parameter: MethodParameter, container: ModelAndViewContainer?, request: NativeWebRequest, binder: WebDataBinderFactory?,
-            ): Any = accounts.identify(request.getNativeRequest(HttpServletRequest::class.java)!!)
-        })
-        resolvers.add(object : HandlerMethodArgumentResolver {
-            override fun supportsParameter(parameter: MethodParameter) = parameter.parameterType == RequestLocale::class.java
-            override fun resolveArgument(
-                parameter: MethodParameter, container: ModelAndViewContainer?, request: NativeWebRequest, binder: WebDataBinderFactory?,
-            ): Any {
-                val region = i18n.region(request.getHeader("X-Region"))
-                return RequestLocale(i18n.resolveLocale(request.getHeader("X-Locale"), region), region)
-            }
-        })
+        resolvers.add(
+            object : HandlerMethodArgumentResolver {
+                override fun supportsParameter(parameter: MethodParameter) = parameter.parameterType == Identity::class.java
+
+                override fun resolveArgument(
+                    parameter: MethodParameter,
+                    container: ModelAndViewContainer?,
+                    request: NativeWebRequest,
+                    binder: WebDataBinderFactory?,
+                ): Any {
+                    val http = request.getNativeRequest(HttpServletRequest::class.java)!!
+                    val identity = accounts.identify(http)
+                    if (parameter.hasMethodAnnotation(RequiresConsent::class.java)) {
+                        accounts.assertConsented(identity, i18n.region(http.getHeader("X-Region")))
+                    }
+                    if (parameter.hasMethodAnnotation(RequiresMember::class.java)) accounts.assertMember(identity)
+                    return identity
+                }
+            },
+        )
+        resolvers.add(
+            object : HandlerMethodArgumentResolver {
+                override fun supportsParameter(parameter: MethodParameter) = parameter.parameterType == RequestLocale::class.java
+
+                override fun resolveArgument(
+                    parameter: MethodParameter,
+                    container: ModelAndViewContainer?,
+                    request: NativeWebRequest,
+                    binder: WebDataBinderFactory?,
+                ): Any {
+                    val region = i18n.region(request.getHeader("X-Region"))
+                    return RequestLocale(i18n.resolveLocale(request.getHeader("X-Locale"), region), region)
+                }
+            },
+        )
     }
 
     override fun addResourceHandlers(registry: ResourceHandlerRegistry) {

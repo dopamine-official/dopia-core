@@ -10,7 +10,8 @@ let locale: Locale = defaultLocale;
 let identity: string | undefined;
 let identityVersion = 0;
 let recoveryVersion = 0;
-let recovery: { identityVersion: number; promise: Promise<Account> } | undefined;
+let recovery:
+  { identityVersion: number; promise: Promise<Account> } | undefined;
 const sessionListeners = new Set<(account: Account) => void>();
 export function setApiContext(nextLocale: Locale, accountId?: string) {
   locale = nextLocale;
@@ -26,7 +27,10 @@ export function subscribeSession(listener: (account: Account) => void) {
 function assertIdentity(version: number) {
   if (version !== identityVersion) throw new ApiError("account_changed", 401);
 }
-function requestOptions(options: RequestInit, accountId = identity): RequestInit {
+function requestOptions(
+  options: RequestInit,
+  accountId = identity,
+): RequestInit {
   const headers = new Headers(options.headers);
   headers.set("X-Locale", locale);
   headers.set("X-Region", regionCode);
@@ -40,6 +44,16 @@ function requestOptions(options: RequestInit, accountId = identity): RequestInit
     credentials: "same-origin",
   };
 }
+// The request never reached a mock handler, so any method is safe to resend.
+async function mockLost(response: Response): Promise<boolean> {
+  if (process.env.NEXT_PUBLIC_API_MODE === "server" || response.status !== 503)
+    return false;
+  const body = await response
+    .clone()
+    .json()
+    .catch(() => null);
+  return body?.code === "mock_not_initialized";
+}
 async function send(
   path: string,
   options: RequestInit,
@@ -47,7 +61,9 @@ async function send(
 ): Promise<Response> {
   const version = identityVersion;
   const method = (options.method ?? "GET").toUpperCase();
-  const canRetry = method === "GET" || (method === "POST" && path === "/account/guest");
+  const canRetry =
+    method === "GET" || (method === "POST" && path === "/account/guest");
+  let mockRestarted = false;
   while (true) {
     options.signal?.throwIfAborted();
     assertIdentity(version);
@@ -61,6 +77,13 @@ async function send(
       if (!(error instanceof TypeError)) throw error;
       if (!canRetry || retry.used) throw new ApiError("network_error", 0);
       retry.used = true;
+      continue;
+    }
+    if (!mockRestarted && (await mockLost(response))) {
+      mockRestarted = true;
+      await response.body?.cancel();
+      const { restartMockApi } = await import("@/mocks/browser");
+      await restartMockApi();
       continue;
     }
     if (!canRetry || retry.used || response.status < 500) return response;
@@ -159,6 +182,11 @@ const streamEvent = z.discriminatedUnion("event", [
     data: z.object({ user_message_id: z.string() }),
   }),
   z.object({ event: z.literal("token"), data: z.object({ text: z.string() }) }),
+  // The reply is late: the model refused and is being asked again (CHAT 4-1-3).
+  z.object({
+    event: z.literal("retrying"),
+    data: z.object({ reason: z.string() }),
+  }),
   z.object({
     event: z.literal("completed"),
     data: z.object({ assistant_message_id: z.string(), content: z.string() }),
@@ -226,8 +254,15 @@ export function safeReturnTo(value: string | null): string {
     if (
       url.origin !== "https://preview.invalid" ||
       url.pathname === "/login" ||
-      (!["/", "/me", "/preview"].includes(url.pathname) &&
-        !/^\/chats\/[\da-f-]{36}$/.test(url.pathname))
+      (![
+        "/",
+        "/me",
+        "/preview",
+        "/characters/new",
+        "/characters/mine",
+      ].includes(url.pathname) &&
+        !/^\/chats\/[\da-f-]{36}$/.test(url.pathname) &&
+        !/^\/characters\/[\da-f-]{36}\/edit$/.test(url.pathname))
     )
       return "/";
     return url.pathname + url.search;

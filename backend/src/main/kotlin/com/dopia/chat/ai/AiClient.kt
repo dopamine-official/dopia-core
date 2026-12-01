@@ -1,24 +1,69 @@
 package com.dopia.chat.ai
 
 import com.dopia.chat.AiMeta
+import com.fasterxml.jackson.annotation.JsonInclude
 
 /** Request body of POST /api/v1/chat/turn (AI 5-2). */
-data class AiCharacter(val name: String, val gender: String, val personality: String, val speechStyle: String, val worldSetting: String)
-data class AiHistoryItem(val role: String, val content: String)
-data class AiGeneration(val locale: String, val adultMode: Boolean)
+data class AiCharacter(
+    val name: String,
+    val gender: String,
+    /** Left out when unknown: the prompt then has no age line. */
+    @get:JsonInclude(JsonInclude.Include.NON_NULL)
+    val age: Int?,
+    val personality: String,
+    val speechStyle: String,
+    val worldSetting: String,
+    val isAdult: Boolean,
+    /** Left out of the request when null (CHAT BE 4-2): the status window is turned off. */
+    @get:JsonInclude(JsonInclude.Include.NON_NULL)
+    val statusWindow: AiStatusWindow? = null,
+    /** Left out of the request when the character has no situation images. */
+    @get:JsonInclude(JsonInclude.Include.NON_EMPTY)
+    val images: List<AiImage> = emptyList(),
+)
+
+/** A situation image the reply may place with `{{img::name}}`; the file itself is not sent. */
+data class AiImage(
+    val name: String,
+    val description: String,
+)
+
+data class AiStatusWindow(
+    val format: String,
+    @get:JsonInclude(JsonInclude.Include.NON_NULL)
+    val rules: String? = null,
+)
+
+data class AiHistoryItem(
+    val role: String,
+    val content: String,
+)
+
+data class AiGeneration(
+    val locale: String,
+)
+
 data class AiTurnRequest(
     val character: AiCharacter,
+    /** The room's first message. Never part of [history]. */
+    val prologue: String,
     val history: List<AiHistoryItem>,
     val summary: String,
     val userInput: String,
     val generation: AiGeneration,
 )
 
-class AiFailure(val code: String, override val message: String) : RuntimeException(message)
+class AiFailure(
+    val code: String,
+    override val message: String,
+) : RuntimeException(message)
 
 /** Receives the AI stream. Callbacks run on the turn's executor thread. */
 interface AiTurnListener {
     fun onToken(text: String)
+
+    /** The model refused and chat-ai is asking it again; no token of the refused reply was sent. */
+    fun onRetrying(reason: String) {}
 
     /** Preview only: the web stream should be closed now while generation continues. */
     fun onWebDisconnectRequested() {}
@@ -27,7 +72,10 @@ interface AiTurnListener {
     fun stillWanted(): Boolean
 }
 
-data class AiTurnResult(val output: String, val meta: AiMeta)
+data class AiTurnResult(
+    val output: String,
+    val meta: AiMeta,
+)
 
 interface AiClient {
     /**

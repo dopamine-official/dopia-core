@@ -9,7 +9,7 @@
                        ↓
                  공통 LLM 호출 ← config/models.yaml (경로 → 제공사·모델·옵션)
                        ↓
-                 제공사 어댑터 (anthropic, fake) → 모델 API
+                 제공사 어댑터 (anthropic, openai, openrouter, gemini, fake) → 모델 API
 ```
 
 | 바꾸고 싶은 것 | 고치는 곳 | 코드 변경 |
@@ -19,7 +19,7 @@
 | 새 제공사 | `src/chat_ai/llm/adapters/` 에 어댑터 1개 추가 | 있음 |
 
 - 경로 이름은 `chat_general`, `chat_adult`, `compact` 세 개로 고정. 코드는 이름만 알고 실제 모델은 yaml이 정합니다.
-- 프롬프트 템플릿은 `<!-- system -->`(필수)과 `<!-- user -->` 구역, `{{name}}` 치환, `{{#summary}}…{{/summary}}`(값이 있을 때만), `{{^adult_mode}}…{{/adult_mode}}`(없을 때만) 블록을 씁니다. 파일 맨 위 머리말(`---` 사이)의 `version: chat_v1`이 템플릿 버전입니다. 내용을 고치면 `version`도 올립니다(CI가 버전 그대로인 수정은 막음). 버전별 내용은 git 기록으로 봅니다.
+- 프롬프트 템플릿은 `<!-- system -->`(필수)과 `<!-- user -->` 구역, `{{name}}` 치환, `{{#summary}}…{{/summary}}`(값이 있을 때만), `{{^is_adult}}…{{/is_adult}}`(없을 때만) 블록을 씁니다. 파일 맨 위 머리말(`---` 사이)의 `version: chat_v1`이 템플릿 버전입니다. 내용을 고치면 `version`도 올립니다(CI가 버전 그대로인 수정은 막음). 버전별 내용은 git 기록으로 봅니다.
 - 제공사 SDK는 어댑터 안에서만 import 합니다(테스트가 검사).
 
 ## 로컬 실행
@@ -31,7 +31,7 @@ python3.12 -m venv .venv && .venv/bin/pip install -e ".[dev]"
 # 1) API 키 없이 (고정 답변)
 MODELS_CONFIG_PATH=config/models.fake.yaml .venv/bin/uvicorn chat_ai.app:app --port 8100
 
-# 2) 실제 모델: ai/.env.local 에 ANTHROPIC_API_KEY=... 를 적고
+# 2) 실제 모델: ai/.env.local 에 models.yaml이 쓰는 제공사의 키(DEV_<제공사>_API_KEY=...)를 적고
 .venv/bin/uvicorn chat_ai.app:app --port 8100
 
 curl http://127.0.0.1:8100/health
@@ -62,15 +62,14 @@ curl http://127.0.0.1:8100/health
 
 | 변수 | 기본값 | 뜻 |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | 없음 | `models.yaml`에 `anthropic` 경로가 있으면 필수. 없으면 기동 실패 |
+| `DEV_<제공사>_API_KEY`, `PROD_<제공사>_API_KEY` | 없음 | 제공사는 `ANTHROPIC`, `OPENAI`, `OPENROUTER`, `GEMINI`. `models.yaml`에 그 제공사 경로가 있으면 둘 중 하나가 필수이고 없으면 기동 실패. 배포 환경에는 그 환경의 키만 넣고, 둘 다 있으면 `DEV_` 키를 씀 |
 | `MODELS_CONFIG_PATH` | `config/models.yaml` | 경로 파일 위치. `config/models.fake.yaml`이면 키 없이 동작 |
 | `PROMPT_DIR` | `prompt` | 템플릿 폴더 |
 | `PORT` | `8100` | 수신 포트. Railway가 넣어 줌 |
-| `APP_ENV` | `dev` | `dev` 또는 `prod` |
-| `APP_RELEASE` | `RAILWAY_GIT_COMMIT_SHA` 또는 `local` | PostHog AI 호출 기록의 `release` |
+| `APP_RELEASE` | `RAILWAY_GIT_COMMIT_SHA` 또는 `local` | PostHog AI 호출 기록과 오류 보고의 `app_release` |
 | `CHAT_REQUEST_TIMEOUT_SECONDS` | `90` | 채팅 요청 전체 한도. 넘으면 `failed` `timeout` |
 | `COMPACT_REQUEST_TIMEOUT_SECONDS` | `60` | 요약 요청 전체 한도. 넘으면 502 `timeout` |
-| `POSTHOG_API_KEY`, `POSTHOG_HOST` | 없음 | 있으면 요청마다 AI 호출 기록(`$ai_trace`, `$ai_span`, `$ai_generation`)과 내부 오류 전송. 요청 헤더 `X-Account-Id`가 `distinct_id` |
+| `DEV_POSTHOG_API_KEY`, `PROD_POSTHOG_API_KEY`, `POSTHOG_HOST` | 없음 | 키 규칙은 위와 같음. 키가 있으면 요청마다 AI 호출 기록(`$ai_trace`, `$ai_span`, `$ai_generation`)과 내부 오류 전송. 요청 헤더 `X-Account-Id`가 `distinct_id` |
 
 ## 배포
 

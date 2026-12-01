@@ -11,14 +11,33 @@ export const localeNames: Record<Locale, string> = {
   "zh-TW": "繁體中文",
   "en-US": "English",
 };
-export function regionConfig(code = deployment.region, profile = deployment.profile) {
-  if (!regions.regions.includes(code) || code !== region.code || !region.enabled)
+export function regionConfig(
+  code = deployment.region,
+  profile = deployment.profile,
+) {
+  if (
+    !regions.regions.includes(code) ||
+    code !== region.code ||
+    !region.enabled
+  )
     throw new Error(`Unsupported region: ${code}`);
-  if (!Object.hasOwn(profiles, profile)) throw new Error(`Unknown profile: ${profile}`);
+  if (!Object.hasOwn(profiles, profile))
+    throw new Error(`Unknown profile: ${profile}`);
   const overlay = profiles[profile as keyof typeof profiles];
   return { ...region, ...overlay };
 }
 export const regionCode = regionConfig().code;
+/** Adult content entry: rating mark (empty for none) and the warning text key. */
+export const ageConfig = regionConfig().age;
+/** Today's date (`YYYY-MM-DD`) in the region's time zone, the day ages are counted on. */
+export function regionToday(now = new Date()) {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: ageConfig.time_zone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+}
 export const languageConfig = regionConfig().locale;
 export const supportedLocales = languageConfig.supported as Locale[];
 export const defaultLocale = languageConfig.default as Locale;

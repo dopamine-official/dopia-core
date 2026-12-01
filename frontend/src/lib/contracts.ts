@@ -7,6 +7,20 @@ export const accountSchema = z.object({
   photo_url: z.string().nullable(),
   adult_mode: z.boolean(),
   adult_verified: z.boolean(),
+  adult_verification_rejected: z.boolean(),
+  consent_required: z.boolean(),
+  // The request region's consent items in display order; `document_url` may be empty.
+  consent_items: z.array(
+    z.object({
+      id: z.string(),
+      required: z.boolean(),
+      version: z.string(),
+      document_url: z.string(),
+    }),
+  ),
+  // Whether the server lets this account make characters (CHARACTER web 2-2-2): off
+  // unless it says on.
+  character_creation_enabled: z.boolean().default(false),
 });
 export type Account = z.infer<typeof accountSchema>;
 export const characterSchema = z.object({
@@ -17,9 +31,10 @@ export const characterSchema = z.object({
 export const homeSchema = z.object({
   banner: z
     .object({
-      character_id: z.string(),
-      name: z.string(),
+      id: z.string(),
       image_url: z.string(),
+      // Null: the banner is a picture only (CHARACTER web 4-1-2).
+      link_url: z.string().nullable(),
     })
     .nullable(),
   sections: z.array(
@@ -47,7 +62,12 @@ export const messageSchema = z.object({
 export type Message = z.infer<typeof messageSchema>;
 export const roomSchema = z.object({
   room_id: z.string(),
-  character: characterSchema,
+  // `images` are the pictures a reply's {{img::name}} tags stand for (lib/scene-images.ts).
+  character: characterSchema.extend({
+    images: z
+      .array(z.object({ name: z.string(), image_url: z.string() }))
+      .default([]),
+  }),
   messages: z.array(messageSchema),
   generating: z.boolean(),
 });
@@ -63,6 +83,58 @@ export const recentSchema = z.object({
   ),
 });
 export type RecentResponse = z.infer<typeof recentSchema>;
+const characterStatus = z.enum(["draft", "pending", "approved", "rejected"]);
+// draft: the pictures of a public character were changed and not submitted yet.
+const revisionStatus = z.enum(["pending", "rejected", "draft"]).nullable();
+export const myCharactersSchema = z.object({
+  characters: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string().nullable(),
+      image_url: z.string().nullable(),
+      status: characterStatus,
+      revision_status: revisionStatus,
+      rejection_reason: z.string().nullable(),
+      updated_at: z.string(),
+    }),
+  ),
+});
+export type MyCharacter = z.infer<
+  typeof myCharactersSchema
+>["characters"][number];
+export const characterImageSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  description: z.string(),
+  image_url: z.string(),
+  position: z.number(),
+});
+export type CharacterImage = z.infer<typeof characterImageSchema>;
+/** A creator's own character, as the creation screen loads and saves it (CHARACTER web 4-1-7). */
+export const characterDetailSchema = z.object({
+  id: z.string(),
+  status: characterStatus,
+  revision_status: revisionStatus,
+  rejection_reason: z.string().nullable(),
+  name: z.string().nullable(),
+  character_name: z.string().nullable(),
+  tagline: z.string().nullable(),
+  personality: z.string().nullable(),
+  speech_style: z.string().nullable(),
+  world_setting: z.string().nullable(),
+  first_message: z.string().nullable(),
+  status_window_enabled: z.boolean(),
+  status_window_format: z.string().nullable(),
+  status_window_initial: z.string().nullable(),
+  status_window_rules: z.string().nullable(),
+  gender: z.enum(["female", "male"]).nullable(),
+  age: z.number().nullable(),
+  is_adult: z.boolean(),
+  image_url: z.string().nullable(),
+  images: z.array(characterImageSchema),
+  updated_at: z.string(),
+});
+export type CharacterDetail = z.infer<typeof characterDetailSchema>;
 export const openSchema = z.object({
   room_id: z.string(),
   created: z.boolean(),
@@ -83,7 +155,7 @@ export const eventsSchema = z.array(
     account_id: z.string(),
     properties: z.record(
       z.string(),
-      z.union([z.string(), z.number(), z.boolean()]),
+      z.union([z.string(), z.number(), z.boolean(), z.array(z.string())]),
     ),
   }),
 );

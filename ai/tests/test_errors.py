@@ -2,19 +2,20 @@
 
 from __future__ import annotations
 
-import os
 import re
 from pathlib import Path
 
 import anthropic
 import httpx2
 import pytest
+import yaml
 
-from chat_ai.llm.adapters.anthropic import classify, rejected
+from chat_ai.llm.adapters import build_adapters
+from chat_ai.llm.adapters.anthropic import classify, rejected, usage_of
 from chat_ai.llm.adapters.fake import FakeAdapter
-from chat_ai.llm.types import TextChunk
+from chat_ai.llm.types import LlmUsage, TextChunk
 from chat_ai.settings import ROOT_DIR, SettingsError, load_settings
-from tests.conftest import SRC_DIR, chat_body, compact_body, ids
+from tests.conftest import CHAT_PROMPT_VERSION, SRC_DIR, chat_body, compact_body, ids
 
 
 def _status(status: int) -> anthropic.APIStatusError:
@@ -44,8 +45,14 @@ def test_err_01_adapter_error_classification() -> None:
     assert rejected("end_turn", None) is None
 
 
+def test_err_04_anthropic_usage_carries_cache_reads() -> None:
+    usage = anthropic.types.Usage(input_tokens=5, output_tokens=7, cache_read_input_tokens=40)
+    assert usage_of(usage) == LlmUsage(5, 7, 40)
+    assert usage_of(anthropic.types.Usage(input_tokens=5, output_tokens=7)).cache_read_tokens is None
+
+
 def test_err_02_settings_errors_list_every_missing_item(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in ("ANTHROPIC_API_KEY", "MODELS_CONFIG_PATH"):
+    for name in ("DEV_ANTHROPIC_API_KEY", "PROD_ANTHROPIC_API_KEY", "MODELS_CONFIG_PATH"):
         monkeypatch.delenv(name, raising=False)
     config = tmp_path / "models.yaml"
     prompt_dir = tmp_path / "prompt"
@@ -70,18 +77,52 @@ def test_err_02_settings_errors_list_every_missing_item(tmp_path: Path, monkeypa
         load_settings(env_file=tmp_path / "none.env")
     assert "compact.md needs a <!-- user --> section" in str(info.value)
     assert "compact.md" in message
-    assert "ANTHROPIC_API_KEY" in message
+    assert "DEV_ANTHROPIC_API_KEY or PROD_ANTHROPIC_API_KEY" in message
 
 
-def test_err_02_real_config_loads_with_key(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+def test_err_02_params_cannot_repeat_what_the_route_sets(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("PROMPT_DIR", raising=False)
+    config = tmp_path / "models.yaml"
+    route = "{provider: fake, model: m, max_output_tokens: 10, timeout_seconds: 1"
+    config.write_text(
+        "routes:\n"
+        f"  chat_general: {route}, params: {{stream: false, temperature: 0.7}}}}\n"
+        f"  chat_adult: {route}, params: {{max_tokens: 5, model: other}}}}\n"
+        f"  compact: {route}, params: {{temperature: 0.2}}}}\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("MODELS_CONFIG_PATH", str(config))
+    with pytest.raises(SettingsError) as info:
+        load_settings(env_file=tmp_path / "none.env")
+    message = str(info.value)
+    assert "routes.chat_general.params.stream is not allowed" in message
+    assert "routes.chat_adult.params.max_tokens is not allowed" in message
+    assert "routes.chat_adult.params.model is not allowed" in message
+    assert "temperature" not in message and "routes.compact" not in message
+
+
+async def test_err_02_real_config_loads_with_key(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    # Whatever config/models.yaml names: changing a model or a provider there needs no edit here.
     monkeypatch.delenv("MODELS_CONFIG_PATH", raising=False)
+    raw = yaml.safe_load((ROOT_DIR / "config" / "models.yaml").read_text(encoding="utf-8"))
+    providers = {route["provider"] for route in raw["routes"].values()}
+    for provider in providers:
+        monkeypatch.delenv(f"DEV_{provider.upper()}_API_KEY", raising=False)
+        monkeypatch.setenv(f"PROD_{provider.upper()}_API_KEY", "prod-key")
+    assert load_settings(env_file=tmp_path / "none.env").provider_api_keys == dict.fromkeys(providers, "prod-key")
+    # With both set, as in a local .env.local, the dev key is used.
+    for provider in providers:
+        monkeypatch.setenv(f"DEV_{provider.upper()}_API_KEY", "dev-key")
     settings = load_settings(env_file=tmp_path / "none.env")
+    assert settings.provider_api_keys == dict.fromkeys(providers, "dev-key")
     assert set(settings.routes) == {"chat_general", "chat_adult", "compact"}
-    assert settings.routes["chat_general"].provider == "anthropic"
+    # Every provider it names has an adapter that accepts its params.
+    adapters = build_adapters(settings)
+    assert set(adapters) == providers
+    for adapter in adapters.values():
+        await adapter.close()
     assert settings.prompt_dir == ROOT_DIR / "prompt"
     assert (ROOT_DIR / "config" / "models.fake.yaml").is_file()
-    assert os.environ["ANTHROPIC_API_KEY"] == "test-key"
 
 
 async def test_err_03_internal_error_before_and_after_sse(harness_factory, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -95,6 +136,8 @@ async def test_err_03_internal_error_before_and_after_sse(harness_factory, monke
         r = await client.post("/api/v1/chat/turn", json=chat_body(), headers=ids("r"))
     assert r.status_code == 500 and r.json() == {"code": "internal_error", "message": "internal error"}
     assert len(h.errors.reported) == 1
+    # Reported under the requesting account, with the request it belongs to.
+    assert h.errors.reported[0][1:] == ("r", "acct-1", "chat")
 
     class Exploding(FakeAdapter):
         async def stream(self, request):  # noqa: ANN001
@@ -109,6 +152,7 @@ async def test_err_03_internal_error_before_and_after_sse(harness_factory, monke
     assert b"event: failed" in text and b'"code": "internal_error"' in text
     assert b"explosion" not in text
     assert len(h2.errors.reported) == 1
+    assert h2.errors.reported[0][1:] == ("r", "acct-1", "chat")
     # The llm_call record is closed even though the adapter died unexpectedly.
     assert h2.tracer.records[0].generation_error is not None
     assert h2.tracer.records[0].generation_output == "a"
@@ -123,23 +167,24 @@ async def test_err_04_trace_records_fields_and_no_prompt_text_in_logs(harness_fa
         await client.post("/api/v1/chat/compact", json=compact_body(), headers=ids("trace-2"))
     chat, comp = h.tracer.records
     assert chat.request_id == "trace-1" and chat.name == "chat_turn"
-    assert chat.model == "fake-general" and chat.provider == "fake" and chat.prompt_version == "chat_v1"
+    assert chat.model == "fake-general" and chat.provider == "fake" and chat.prompt_version == CHAT_PROMPT_VERSION
     assert chat.usage is not None and chat.usage.input_tokens == 120
     assert chat.outcome == "completed" and chat.duration_ms is not None and chat.first_token_at is not None
     assert chat.distinct_id == "acct-1" and chat.metadata["model_route"] == "general"
     assert chat.stop_reason is not None
-    assert comp.name == "chat_compact" and comp.outcome == "completed" and comp.prompt_version == "compact_v1"
+    assert comp.name == "chat_compact" and comp.outcome == "completed" and comp.prompt_version == "compact_v3"
     joined = "\n".join(caplog.messages)
     assert "trace-1" in joined and "trace-2" in joined
     assert "bookshop" not in joined and "hello" not in joined
 
 
 def test_err_05_modules_do_not_import_provider_sdks() -> None:
-    sdk = re.compile(r"^\s*(import|from)\s+(anthropic|posthog)\b", re.MULTILINE)
+    sdk = re.compile(r"^\s*(import|from)\s+(anthropic|openai|google|posthog)\b", re.MULTILINE)
     allowed = {
         SRC_DIR / "llm" / "adapters" / "anthropic.py",
-        SRC_DIR / "observe" / "tracer.py",
-        SRC_DIR / "observe" / "errors.py",
+        SRC_DIR / "llm" / "adapters" / "_chat_completions.py",
+        SRC_DIR / "llm" / "adapters" / "gemini.py",
+        SRC_DIR / "observe" / "posthog.py",
     }
     for path in SRC_DIR.rglob("*.py"):
         if path in allowed:

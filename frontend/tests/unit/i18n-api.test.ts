@@ -4,9 +4,15 @@ import { messages } from "@/lib/translations";
 import { readStream, safeReturnTo } from "@/lib/api";
 describe("localization and transport", () => {
   it("removes stored Korean preference when the Taiwan profile excludes Korean", () => {
-    expect(resolveLocale("ko-KR", regionConfig("TW", "taiwan").locale)).toBe("zh-TW");
-    expect(resolveLocale("en-GB", regionConfig("TW", "taiwan").locale)).toBe("en-US");
-    expect(resolveLocale(null, regionConfig("TW", "development").locale)).toBe("ko-KR");
+    expect(resolveLocale("ko-KR", regionConfig("TW", "taiwan").locale)).toBe(
+      "zh-TW",
+    );
+    expect(resolveLocale("en-GB", regionConfig("TW", "taiwan").locale)).toBe(
+      "en-US",
+    );
+    expect(resolveLocale(null, regionConfig("TW", "development").locale)).toBe(
+      "ko-KR",
+    );
   });
   it("resolves localized content and text placeholders", () => {
     expect(
@@ -52,5 +58,15 @@ describe("localization and transport", () => {
         () => undefined,
       ),
     ).rejects.toThrow("stream_interrupted");
+  });
+  it("passes on that a refused reply is being written again", async () => {
+    const events: string[] = [];
+    await readStream(
+      new Response(
+        'event: retrying\ndata: {"reason":"refused"}\n\nevent: token\ndata: {"text":"hi"}\n\nevent: completed\ndata: {"assistant_message_id":"1","content":"hi"}\n\n',
+      ),
+      (value) => events.push(value.event),
+    );
+    expect(events).toEqual(["retrying", "token", "completed"]);
   });
 });

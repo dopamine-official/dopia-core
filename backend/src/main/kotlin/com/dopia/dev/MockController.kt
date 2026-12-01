@@ -10,6 +10,7 @@ import com.dopia.common.Cookies
 import com.dopia.common.FieldError
 import com.dopia.common.Identity
 import com.dopia.common.PreviewScenario
+import com.dopia.common.RequestLocale
 import com.dopia.common.Scenario
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
@@ -23,8 +24,14 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 
-data class MockLoginRequest(val provider: String?)
-data class ScenarioRequest(val response: String?, val home: String?)
+data class MockLoginRequest(
+    val provider: String?,
+)
+
+data class ScenarioRequest(
+    val response: String?,
+    val home: String?,
+)
 
 /**
  * Development helpers the web preview page uses: provider-less login, response scenarios,
@@ -43,21 +50,31 @@ class MockController(
     private val tx: TransactionTemplate,
 ) {
     @PostMapping("/login")
-    fun login(identity: Identity, @RequestBody body: MockLoginRequest, response: HttpServletResponse): AccountView {
-        val provider = body.provider?.takeIf { it == "google" || it == "apple" }
-            ?: throw ApiException.invalidInput(FieldError("provider", "invalid"))
-        if (identity.isMember) return accounts.me(identity)
+    fun login(
+        identity: Identity,
+        locale: RequestLocale,
+        @RequestBody body: MockLoginRequest,
+        response: HttpServletResponse,
+    ): AccountView {
+        val provider =
+            body.provider?.takeIf { it == "google" }
+                ?: throw ApiException.invalidInput(FieldError("provider", "invalid"))
+        if (identity.isMember) return accounts.me(identity, locale.region)
         val profile = AccountService.ProviderProfile(provider, "mock-$provider", null, null)
         val memberId = accounts.completeLogin(profile, identity.accountId, response)
-        return accounts.me(Identity(memberId, isGuest = false, adultMode = false))
+        return accounts.me(Identity(memberId, isGuest = false, adultMode = false), locale.region)
     }
 
     @GetMapping("/scenario")
     fun scenario(identity: Identity): Scenario = scenario.get()
 
     @PutMapping("/scenario")
-    fun setScenario(identity: Identity, @RequestBody body: ScenarioRequest): Scenario {
-        val response = body.response?.takeIf { it in Scenario.RESPONSES } ?: throw ApiException.invalidInput(FieldError("response", "invalid"))
+    fun setScenario(
+        identity: Identity,
+        @RequestBody body: ScenarioRequest,
+    ): Scenario {
+        val response =
+            body.response?.takeIf { it in Scenario.RESPONSES } ?: throw ApiException.invalidInput(FieldError("response", "invalid"))
         val home = body.home?.takeIf { it in Scenario.HOMES } ?: throw ApiException.invalidInput(FieldError("home", "invalid"))
         val next = Scenario(response, home)
         scenario.set(next)
@@ -68,15 +85,22 @@ class MockController(
     fun events(identity: Identity): List<AppEvent> = events.forAccount(identity.accountId)
 
     @PostMapping("/reset")
-    fun reset(request: HttpServletRequest, response: HttpServletResponse): AccountView {
+    fun reset(
+        locale: RequestLocale,
+        request: HttpServletRequest,
+        response: HttpServletResponse,
+    ): AccountView {
         tx.execute {
-            jdbc.sql("TRUNCATE chat_turns, chat_summaries, chat_messages, chat_rooms, sessions, account_identities, guest_identifiers, accounts").update()
+            jdbc
+                .sql(
+                    "TRUNCATE chat_turns, chat_summaries, chat_messages, chat_rooms, sessions, account_consents, account_identities, guest_identifiers, accounts",
+                ).update()
         }
         events.clear()
         scenario.reset()
         characters.clearCache()
         cookies.clearSession(response)
         val guestId = accounts.createGuest(response)
-        return accounts.me(Identity(guestId, isGuest = true, adultMode = false))
+        return accounts.me(Identity(guestId, isGuest = true, adultMode = false), locale.region)
     }
 }

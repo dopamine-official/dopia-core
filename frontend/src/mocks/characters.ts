@@ -1,4 +1,5 @@
 import type { Locale } from "@/i18n";
+import { fixtureCharacters } from "./characters.fixture";
 type Content = {
   name: string;
   tagline: string;
@@ -11,13 +12,18 @@ export type Character = {
   creator_name: string;
   is_adult: boolean;
   texts: Record<Locale, Content>;
+  /** Situation images; a reply names one with {{img::name}}. */
+  images?: { name: string; image_url: string }[];
 };
-export const characters: Character[] = [
+// Characters shown in the local preview. Tests use ./characters.fixture.ts instead.
+const previewCharacters: Character[] = [
   {
     id: "7a6b5c4d-3e2f-4a1b-9c8d-7e6f5a4b3c2d",
-    image_url: "/images/main_banner.png",
+    // Adult image kept on the local machine only (.gitignore): files in public/ are served
+    // to anyone, with no adult verification.
+    image_url: "/images/mock/maid.jpg",
     creator_name: "Studio Chat",
-    is_adult: false,
+    is_adult: true,
     texts: {
       "ko-KR": {
         name: "나를 경멸하는 메이드님!",
@@ -55,6 +61,7 @@ export const characters: Character[] = [
     },
   },
   {
+    // This one has a status window, so the preview shows how the block is displayed.
     id: "3f2b1c0d-9e8f-4a7b-8c6d-5e4f3a2b1c0d",
     image_url: "/images/mock_gray.svg",
     creator_name: "Studio Chat",
@@ -64,20 +71,20 @@ export const characters: Character[] = [
         name: "겨울",
         tagline: "내가 귀찮게 구는 게 아니라, 네가 쓸데없이 편한 거야.",
         first_message:
-          "*주머니에 손을 넣은 채 다가온다.*\n또 만났네. 오늘은 어디 가는 길이야?",
+          "*주머니에 손을 넣은 채 다가온다.*\n또 만났네. 오늘은 어디 가는 길이야?\n<status>\n관계: 아는 사이\n호감도: 10/100\n</status>",
         replies: [
-          "*옆으로 한 발 비켜 자리를 내준다.*\n그냥 같이 걷자. 나도 딱히 급한 일은 없으니까.",
-          "*잠시 하늘을 올려다본다.*\n오늘 공기 좋다. 너랑 있으면 이런 것도 눈에 들어오네.",
+          "*옆으로 한 발 비켜 자리를 내준다.*\n그냥 같이 걷자. 나도 딱히 급한 일은 없으니까.\n<status>\n관계: 아는 사이\n호감도: 14/100\n</status>",
+          "*잠시 하늘을 올려다본다.*\n오늘 공기 좋다. 너랑 있으면 이런 것도 눈에 들어오네.\n<status>\n관계: 친구\n호감도: 31/100\n</status>",
         ],
       },
       "zh-TW": {
         name: "冬",
         tagline: "才不是想黏著你，只是跟你在一起太自在了。",
         first_message:
-          "*她把手插在口袋裡，慢慢走近。*\n又見面了。今天要去哪裡？",
+          "*她把手插在口袋裡，慢慢走近。*\n又見面了。今天要去哪裡？\n<status>\n關係: 認識的人\n好感度: 10/100\n</status>",
         replies: [
-          "*她往旁邊挪了一步，留出位置。*\n一起走吧，反正我也不趕時間。",
-          "*她抬頭望了一下天空。*\n今天的空氣真好。和你在一起，連這些都注意到了。",
+          "*她往旁邊挪了一步，留出位置。*\n一起走吧，反正我也不趕時間。\n<status>\n關係: 認識的人\n好感度: 14/100\n</status>",
+          "*她抬頭望了一下天空。*\n今天的空氣真好。和你在一起，連這些都注意到了。\n<status>\n關係: 朋友\n好感度: 31/100\n</status>",
         ],
       },
       "en-US": {
@@ -85,10 +92,10 @@ export const characters: Character[] = [
         tagline:
           "I am not following you. You are just unusually easy to be around.",
         first_message:
-          "*She approaches with her hands in her pockets.*\nYou again. Where are you heading today?",
+          "*She approaches with her hands in her pockets.*\nYou again. Where are you heading today?\n<status>\nRelationship: acquaintance\nAffinity: 10/100\n</status>",
         replies: [
-          "*She steps aside to make room for you.*\nLet us walk together. I am not in a hurry.",
-          "*She glances up at the sky.*\nNice air today. I notice things like that when you are around.",
+          "*She steps aside to make room for you.*\nLet us walk together. I am not in a hurry.\n<status>\nRelationship: acquaintance\nAffinity: 14/100\n</status>",
+          "*She glances up at the sky.*\nNice air today. I notice things like that when you are around.\n<status>\nRelationship: friend\nAffinity: 31/100\n</status>",
         ],
       },
     },
@@ -131,45 +138,22 @@ export const characters: Character[] = [
       },
     },
   },
-  {
-    id: "82c115c4-41f6-4773-bdb9-048dd404af9c",
-    image_url: "/images/mock_gray.svg",
-    creator_name: "Studio Chat",
-    is_adult: true,
-    texts: {
-      "ko-KR": {
-        name: "밤의 라운지, 레이",
-        tagline: "늦은 밤의 재즈와, 아직 끝나지 않은 이야기.",
-        first_message:
-          "*조용한 라운지에서 손을 흔든다.*\n기다리고 있었어요. 오늘 하루는 어땠어요?",
-        replies: [
-          "*음악 소리를 조금 줄인다.*\n여기서는 편하게 이야기해도 괜찮아요. 듣고 있을게요.",
-          "*창밖의 불빛을 바라보다 미소 짓는다.*\n이 시간의 도시는 참 다르죠. 조금 더 있다 갈래요?",
-        ],
-      },
-      "zh-TW": {
-        name: "深夜酒廊的雷",
-        tagline: "深夜的爵士樂，與還沒說完的故事。",
-        first_message:
-          "*他在安靜的酒廊裡揮了揮手。*\n我在等你。今天過得怎麼樣？",
-        replies: [
-          "*他把音樂調小聲了些。*\n在這裡可以放心說話，我會聽著。",
-          "*他看向窗外的燈光，微微一笑。*\n這個時間的城市很不一樣呢。要再待一會兒嗎？",
-        ],
-      },
-      "en-US": {
-        name: "Ray at the night lounge",
-        tagline: "Late-night jazz and a story that is not over yet.",
-        first_message:
-          "*He waves from the quiet lounge.*\nI was waiting for you. How was your day?",
-        replies: [
-          "*He turns the music down a little.*\nYou can speak freely here. I am listening.",
-          "*He smiles at the lights outside the window.*\nThe city feels different at this hour. Stay a little longer?",
-        ],
-      },
-    },
-  },
 ];
+// NEXT_PUBLIC_MOCK_FIXTURES=test (vitest.config.ts, playwright.config.ts) swaps in the fixed
+// test characters, so editing the preview list never breaks a test.
+export const characters: Character[] =
+  process.env.NEXT_PUBLIC_MOCK_FIXTURES === "test"
+    ? fixtureCharacters
+    : previewCharacters.map((character) => ({
+        ...character,
+        image_url: "/images/mock_gray.svg",
+        texts: Object.fromEntries(
+          Object.entries(character.texts).map(([locale, text]) => [
+            locale,
+            { ...text, name: "제목", tagline: "한줄 요약" },
+          ]),
+        ) as Character["texts"],
+      }));
 export function getCharacter(id: string) {
   return characters.find((character) => character.id === id);
 }

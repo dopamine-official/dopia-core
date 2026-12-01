@@ -21,37 +21,66 @@ import java.util.UUID
 @Component
 @Primary
 @ConditionalOnProperty(prefix = "app.storage", name = ["mode"], havingValue = "r2")
-class R2PhotoStorage(private val properties: AppProperties) : PhotoStorage {
+class R2PhotoStorage(
+    private val properties: AppProperties,
+) : PhotoStorage {
     private val log = LoggerFactory.getLogger(R2PhotoStorage::class.java)
     private val storage = properties.storage
     private val publicBase = storage.r2PublicBaseUrl.trimEnd('/')
-    private val client: S3Client = S3Client.builder()
-        .region(Region.of("auto"))
-        .endpointOverride(URI("https://${storage.r2AccountId}.r2.cloudflarestorage.com"))
-        .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create(storage.r2AccessKeyId, storage.r2SecretAccessKey)))
-        .serviceConfiguration(S3Configuration.builder().pathStyleAccessEnabled(true).build())
-        .httpClientBuilder(UrlConnectionHttpClient.builder())
-        .build()
+    private val client: S3Client =
+        S3Client
+            .builder()
+            .region(Region.of("auto"))
+            .endpointOverride(URI("https://${storage.r2AccountId}.r2.cloudflarestorage.com"))
+            .credentialsProvider(
+                StaticCredentialsProvider.create(AwsBasicCredentials.create(storage.r2AccessKeyId, storage.r2SecretAccessKey)),
+            ).serviceConfiguration(S3Configuration.builder().pathStyleAccessEnabled(true).build())
+            .httpClientBuilder(UrlConnectionHttpClient.builder())
+            .build()
 
     init {
         require(publicBase.isNotEmpty()) { "R2_PUBLIC_BASE_URL is required with R2_BUCKET" }
     }
 
-    override fun store(accountId: UUID, bytes: ByteArray, type: ImageType): String {
-        val key = "profiles/$accountId/${UUID.randomUUID()}.${type.extension}"
+    override fun store(
+        accountId: UUID,
+        bytes: ByteArray,
+        type: ImageType,
+    ): String =
+        put(
+            "profiles/$accountId/${UUID.randomUUID()}.${type.extension}",
+            bytes,
+            "image/${if (type == ImageType.JPEG) "jpeg" else type.extension}",
+        )
+
+    override fun put(
+        key: String,
+        bytes: ByteArray,
+        contentType: String,
+    ): String {
         client.putObject(
-            PutObjectRequest.builder().bucket(storage.r2Bucket).key(key)
-                .contentType("image/${if (type == ImageType.JPEG) "jpeg" else type.extension}")
-                .cacheControl("public, max-age=31536000, immutable").build(),
+            PutObjectRequest
+                .builder()
+                .bucket(storage.r2Bucket)
+                .key(key)
+                .contentType(contentType)
+                .cacheControl("public, max-age=31536000, immutable")
+                .build(),
             RequestBody.fromBytes(bytes),
         )
         return "$publicBase/$key"
     }
 
-    override fun delete(url: String) {
-        if (!url.startsWith("$publicBase/")) return
-        runCatching {
-            client.deleteObject(DeleteObjectRequest.builder().bucket(storage.r2Bucket).key(url.removePrefix("$publicBase/")).build())
-        }.onFailure { log.warn("could not delete {}", url, it) }
+    override fun delete(url: String): Boolean {
+        if (!url.startsWith("$publicBase/")) return true
+        return runCatching {
+            client.deleteObject(
+                DeleteObjectRequest
+                    .builder()
+                    .bucket(storage.r2Bucket)
+                    .key(url.removePrefix("$publicBase/"))
+                    .build(),
+            )
+        }.onFailure { log.warn("could not delete {}", url, it) }.isSuccess
     }
 }

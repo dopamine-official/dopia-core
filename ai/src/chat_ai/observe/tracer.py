@@ -41,7 +41,11 @@ class Trace(Protocol):
         """The call was cancelled from outside. finish() settles the record with the trace outcome."""
         ...
 
-    def finish(self, *, outcome: Outcome, output: Any, error_code: str | None) -> None: ...
+    def finish(
+        self, *, outcome: Outcome, output: Any, error_code: str | None, extra: dict[str, Any] | None = None
+    ) -> None:
+        """`extra` adds properties known only at the end, such as status_window_present."""
+        ...
 
 
 class Tracer(Protocol):
@@ -70,7 +74,9 @@ class NoopTrace:
     def generation_interrupted(self, *, output: str | None) -> None:
         return None
 
-    def finish(self, *, outcome: Outcome, output: Any, error_code: str | None) -> None:
+    def finish(
+        self, *, outcome: Outcome, output: Any, error_code: str | None, extra: dict[str, Any] | None = None
+    ) -> None:
         return None
 
 
@@ -147,9 +153,12 @@ class MemoryTrace:
         self.record.generation_output = output
         self.record.generation_interrupted = True
 
-    def finish(self, *, outcome: Outcome, output: Any, error_code: str | None) -> None:
+    def finish(
+        self, *, outcome: Outcome, output: Any, error_code: str | None, extra: dict[str, Any] | None = None
+    ) -> None:
         if self.record.generation_interrupted and outcome == "failed":
             self.record.generation_error = error_code
+        self.record.metadata.update(extra or {})
         self.record.outcome = outcome
         self.record.output = output
         self.record.error_code = error_code
@@ -189,7 +198,7 @@ class PostHogTrace:
         self._trace_id = request_id
         self._distinct_id = distinct_id
         self._input = input
-        self._base = base  # metadata + release + environment, added to every event
+        self._base = base  # metadata + app_release, added to every event
         self._started = time.monotonic()
         self._generation: dict[str, Any] | None = None
 
@@ -280,11 +289,15 @@ class PostHogTrace:
             properties["$ai_input_tokens"] = usage.input_tokens
         if usage is not None and usage.output_tokens is not None:
             properties["$ai_output_tokens"] = usage.output_tokens
+        if usage is not None and usage.cache_read_tokens is not None:
+            properties["$ai_cache_read_input_tokens"] = usage.cache_read_tokens
         if error is not None:
             properties["$ai_error"] = error
         self._capture("$ai_generation", properties)
 
-    def finish(self, *, outcome: Outcome, output: Any, error_code: str | None) -> None:
+    def finish(
+        self, *, outcome: Outcome, output: Any, error_code: str | None, extra: dict[str, Any] | None = None
+    ) -> None:
         if self._generation is not None and "interrupted" in self._generation:
             # Cancelled from outside: a backend disconnect is not an error; a request time limit is,
             # and carries the trace's code (timeout) rather than a provider error.
@@ -305,18 +318,20 @@ class PostHogTrace:
                 "$ai_is_error": outcome == "failed",
                 "$ai_error": error_code,
                 "outcome": outcome,
+                **(extra or {}),
             },
         )
 
 
 class PostHogTracer:
-    """PostHog LLM analytics. The trace id is the request id so backend logs and DB rows can find it."""
+    """PostHog LLM analytics. The trace id is the request id so backend logs and DB rows can find it.
 
-    def __init__(self, *, api_key: str, host: str | None, environment: str, release: str) -> None:
-        from posthog import Posthog
+    Records on the shared client (observe/posthog.py), which the app closes.
+    """
 
-        self._client = Posthog(project_api_key=api_key, host=host) if host else Posthog(project_api_key=api_key)
-        self._props = {"environment": environment, "release": release}
+    def __init__(self, client: Any, *, release: str) -> None:
+        self._client = client
+        self._props = {"app_release": release}
 
     def start(self, *, name: str, request_id: str, distinct_id: str, input: Any, metadata: dict[str, Any]) -> Trace:
         base = {**self._props, **{k: v for k, v in metadata.items() if v is not None}}
@@ -325,7 +340,4 @@ class PostHogTracer:
         )
 
     def shutdown(self) -> None:
-        try:
-            self._client.shutdown()
-        except Exception as exc:  # noqa: BLE001
-            log.warning("posthog shutdown failed: %s", exc)
+        return None

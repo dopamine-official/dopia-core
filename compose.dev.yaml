@@ -1,0 +1,91 @@
+# Dev on the GCP VM (project dopia-dev-backend): chat-server, chat-ai and PostgreSQL behind a
+# Cloudflare Tunnel (dev-api.dopia.chat). The web is on Vercel (dev.dopia.chat). No port is
+# published. Images come from .github/workflows/deploy.yml on every push to dev, which also
+# writes the commit as APP_RELEASE into .env.
+#
+# Values come from .env next to this file on the VM (ignored by git). Only DEV_ keys are passed,
+# so a PROD_ key can never be used here. `:?` stops `docker compose up` when a value is missing.
+
+name: dopia-dev
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 20m
+    max-file: "3"
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      - POSTGRES_DB=dopia
+      - POSTGRES_USER=dopia
+      - POSTGRES_PASSWORD=${DB_PASSWORD:?}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dopia -d dopia"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+    logging: *logging
+
+  backend:
+    image: ghcr.io/dopamine-official/dopia-core-backend:${APP_RELEASE:?}
+    environment:
+      - SPRING_PROFILES_ACTIVE=dev
+      # 2GB VM: keep the JVM small so it does not push everything into swap.
+      - JAVA_TOOL_OPTIONS=-Xmx512m -XX:+UseSerialGC
+      - APP_RELEASE=${APP_RELEASE:?}
+      - AI_MODE=http
+      - AI_BASE_URL=http://ai:8100
+      - DB_URL=jdbc:postgresql://db:5432/dopia
+      - DB_USERNAME=dopia
+      - DB_PASSWORD=${DB_PASSWORD:?}
+      - STORAGE_MODE=local
+      - STORAGE_DIR=/data/photos
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:?}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:?}
+      - OAUTH_REDIRECT_BASE_URL=${OAUTH_REDIRECT_BASE_URL:?}
+      - WEB_BASE_URL=${WEB_BASE_URL:?}
+      - LOGIN_STATE_KEY=${LOGIN_STATE_KEY:?}
+      - DEV_POSTHOG_API_KEY
+      - POSTHOG_HOST
+    volumes:
+      - photos:/data/photos
+    depends_on:
+      db:
+        condition: service_healthy
+      ai:
+        condition: service_started
+    restart: unless-stopped
+    stop_grace_period: 130s
+    logging: *logging
+
+  ai:
+    image: ghcr.io/dopamine-official/dopia-core-ai:${APP_RELEASE:?}
+    environment:
+      - APP_RELEASE=${APP_RELEASE:?}
+      # chat-ai itself refuses to start when the provider named in models.yaml has no key.
+      - DEV_OPENROUTER_API_KEY
+      - DEV_GEMINI_API_KEY
+      - DEV_ANTHROPIC_API_KEY
+      - DEV_OPENAI_API_KEY
+      - DEV_POSTHOG_API_KEY
+      - POSTHOG_HOST
+    restart: unless-stopped
+    stop_grace_period: 130s
+    logging: *logging
+
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    command: tunnel run
+    environment:
+      - TUNNEL_TOKEN=${TUNNEL_TOKEN:?}
+    restart: unless-stopped
+    logging: *logging
+
+volumes:
+  db_data:
+  photos:

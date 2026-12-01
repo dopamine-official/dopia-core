@@ -57,14 +57,19 @@ def classify(exc: BaseException) -> LlmError:
         error = _body_error(exc.body)
         # An error sent inside a 200 stream has no HTTP status; its body carries the code instead.
         status = exc.status_code if isinstance(exc, openai.APIStatusError) else error.get("code")
-        if _blocked_by_policy(status, error):
-            return LlmError(PROVIDER_REJECTED, "provider refused the request by content policy", provider_detail=detail)
-        if status == 429 or error.get("code") == "rate_limit_exceeded":
-            return LlmError(PROVIDER_RATE_LIMITED, "provider rate limit reached", provider_detail=detail)
-        if status == 408:
-            return LlmError(PROVIDER_TIMEOUT, "provider call exceeded its time limit", provider_detail=detail)
-        if isinstance(status, int):
-            return LlmError(PROVIDER_ERROR, f"provider returned HTTP {status}", provider_detail=detail)
+        return _classify_error(status, error, detail)
+    return LlmError(PROVIDER_ERROR, "provider call failed", provider_detail=detail)
+
+
+def _classify_error(status: object, error: Mapping[str, Any], detail: str) -> LlmError:
+    if _blocked_by_policy(status, error):
+        return LlmError(PROVIDER_REJECTED, "provider refused the request by content policy", provider_detail=detail)
+    if status == 429 or error.get("code") == "rate_limit_exceeded":
+        return LlmError(PROVIDER_RATE_LIMITED, "provider rate limit reached", provider_detail=detail)
+    if status == 408:
+        return LlmError(PROVIDER_TIMEOUT, "provider call exceeded its time limit", provider_detail=detail)
+    if isinstance(status, int):
+        return LlmError(PROVIDER_ERROR, f"provider returned HTTP {status}", provider_detail=detail)
     return LlmError(PROVIDER_ERROR, "provider call failed", provider_detail=detail)
 
 
@@ -178,8 +183,10 @@ class ChatCompletions:
         # OpenRouter can answer 200 with an error object and no choices.
         error = getattr(completion, "error", None)
         if error or not completion.choices:
-            body = error if isinstance(error, Mapping) else {}
-            raise classify(openai.APIError(str(body.get("message") or "no choices in response"), None, body=body))  # type: ignore[arg-type]
+            # Classified from the body itself: there is no SDK exception here to hand to classify().
+            body = _body_error(error)
+            detail = f"APIError: {body.get('message') or 'no choices in response'}"
+            raise _classify_error(body.get("code"), body, detail)
         choice = completion.choices[0]
         text = choice.message.content or ""
         failure = rejected(choice.finish_reason, text, choice.message.refusal)

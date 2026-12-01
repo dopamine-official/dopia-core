@@ -1,28 +1,68 @@
 # Production on the GCP VM: chat-server and chat-ai behind a Cloudflare Tunnel.
 # PostgreSQL is Cloud SQL (private IP), the web is on Vercel. No port is published:
 # the tunnel reaches http://backend:8080 over the compose network.
-# Secrets stay on the VM, ignored by git: backend/.env.prod, ai/.env.prod, and .env (TUNNEL_TOKEN).
+#
+# Values come from .env next to this file on the VM (ignored by git). Only the variables
+# listed here reach a container, so a DEV_ key in .env can never be used in production.
+# `:?` makes `docker compose up` stop when a value is missing instead of running on a
+# development default. A bare name is optional and passed only when set.
+
+x-logging: &logging
+  # Without a cap json-file logs grow until the 20GB disk is full.
+  driver: json-file
+  options:
+    max-size: 50m
+    max-file: "3"
+
 services:
   backend:
     build: ./backend
-    env_file: ./backend/.env.prod
     environment:
-      AI_MODE: http
-      AI_BASE_URL: http://ai:8100
+      - AI_MODE=http
+      - AI_BASE_URL=http://ai:8100
+      - DB_URL=${DB_URL:?}
+      - DB_USERNAME=${DB_USERNAME:?}
+      - DB_PASSWORD=${DB_PASSWORD:?}
+      # Without R2 photos land on the container disk and vanish on the next deploy.
+      - R2_ACCOUNT_ID=${R2_ACCOUNT_ID:?}
+      - R2_ACCESS_KEY_ID=${R2_ACCESS_KEY_ID:?}
+      - R2_SECRET_ACCESS_KEY=${R2_SECRET_ACCESS_KEY:?}
+      - R2_BUCKET=${R2_BUCKET:?}
+      - R2_PUBLIC_BASE_URL=${R2_PUBLIC_BASE_URL:?}
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:?}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:?}
+      - OAUTH_REDIRECT_BASE_URL=${OAUTH_REDIRECT_BASE_URL:?}
+      - WEB_BASE_URL=${WEB_BASE_URL:?}
+      - LOGIN_STATE_KEY=${LOGIN_STATE_KEY:?}
+      - PROD_POSTHOG_API_KEY=${PROD_POSTHOG_API_KEY:?}
+      - POSTHOG_HOST
+      - REGION_PROFILE
+      - CHARACTER_CREATORS
+      - COOKIE_DOMAIN
     depends_on: [ai]
     restart: unless-stopped
     # Longer than the 120s graceful shutdown of both servers.
     stop_grace_period: 130s
+    logging: *logging
 
   ai:
     build: ./ai
-    env_file: ./ai/.env.prod
+    environment:
+      # chat-ai itself refuses to start when the provider named in models.yaml has no key.
+      - PROD_OPENROUTER_API_KEY
+      - PROD_GEMINI_API_KEY
+      - PROD_ANTHROPIC_API_KEY
+      - PROD_OPENAI_API_KEY
+      - PROD_POSTHOG_API_KEY=${PROD_POSTHOG_API_KEY:?}
+      - POSTHOG_HOST
     restart: unless-stopped
     stop_grace_period: 130s
+    logging: *logging
 
   tunnel:
     image: cloudflare/cloudflared:latest
     command: tunnel run
     environment:
-      TUNNEL_TOKEN: ${TUNNEL_TOKEN}
+      - TUNNEL_TOKEN=${TUNNEL_TOKEN:?}
     restart: unless-stopped
+    logging: *logging

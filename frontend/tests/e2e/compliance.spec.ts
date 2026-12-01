@@ -157,7 +157,7 @@ test("the adult verification modal sends its events (TRACKING-PLAN 9-6 to 9-9)",
   await dialog.getByRole("radio", { name: "여성" }).check();
   const young = new Date();
   young.setUTCFullYear(young.getUTCFullYear() - 10);
-  await dialog.getByLabel("생년월일").fill(young.toISOString().slice(0, 10));
+  await dialog.getByLabel("달력").fill(young.toISOString().slice(0, 10));
   await dialog.getByRole("button", { name: "확인" }).click();
   await sent(analytics, "adult_verification_submit_clicked");
   await sent(analytics, "adult_verification_failed", { code: "e2e_down" });
@@ -196,7 +196,9 @@ test("SAFE off asks an unverified member for gender and birth date once", async 
   const submit = dialog.getByRole("button", { name: "확인" });
   await expect(submit).toBeDisabled();
   await dialog.getByRole("radio", { name: "남성" }).check();
-  await dialog.getByLabel("생년월일").fill("1999-03-14");
+  await dialog.getByLabel("연", { exact: true }).pressSequentially("1999");
+  await page.keyboard.type("0314");
+  await expect(dialog.getByLabel("일", { exact: true })).toHaveValue("14");
   await submit.click();
   await expect(dialog).toBeHidden();
   await expect(toggle).toHaveAttribute("aria-checked", "false");
@@ -214,7 +216,7 @@ test("an underage submission is refused and SAFE stays on", async ({
   await dialog.getByRole("radio", { name: "여성" }).check();
   const young = new Date();
   young.setUTCFullYear(young.getUTCFullYear() - 10);
-  await dialog.getByLabel("생년월일").fill(young.toISOString().slice(0, 10));
+  await dialog.getByLabel("달력").fill(young.toISOString().slice(0, 10));
   await dialog.getByRole("button", { name: "확인" }).click();
   await expect(
     dialog.getByText("만 20세 미만은 성인 콘텐츠를 이용할 수 없어요."),

@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  Fragment,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -1006,51 +1007,58 @@ function BirthDateField({
   return (
     <div className="field birth_date" role="group" aria-labelledby="birth_date">
       <span id="birth_date">{t("account.adult.birth_date")}</span>
-      {(["year", "month", "day"] as const).map((part) => {
-        const length = part === "year" ? 4 : 2;
-        return (
+      <div className="birth_box">
+        {(["year", "month", "day"] as const).map((part, index) => {
+          const length = part === "year" ? 4 : 2;
+          return (
+            <Fragment key={part}>
+              {index > 0 && <span aria-hidden="true">.</span>}
+              <input
+                className={`birth_${part}`}
+                inputMode="numeric"
+                maxLength={length}
+                placeholder={"YYYY MM DD".split(" ")[index]}
+                aria-label={t(`account.adult.birth_${part}`)}
+                value={parts[part]}
+                disabled={disabled}
+                onChange={(event) => {
+                  const digits = event.target.value.replace(/\D/g, "");
+                  update({ ...parts, [part]: digits });
+                  // Filled: move on to the next part.
+                  if (digits.length === length)
+                    event.target.parentElement
+                      ?.querySelector<HTMLElement>(
+                        `.birth_${["month", "day"][index]}`,
+                      )
+                      ?.focus();
+                }}
+              />
+            </Fragment>
+          );
+        })}
+        <span className="birth_calendar">
+          <Icon name="calendar" />
           <input
-            key={part}
-            inputMode="numeric"
-            maxLength={length}
-            placeholder={t(`account.adult.birth_${part}`)}
-            aria-label={t(`account.adult.birth_${part}`)}
-            value={parts[part]}
+            type="date"
+            aria-label={t("account.adult.birth_calendar")}
+            tabIndex={-1}
+            min={BIRTH_MIN}
+            max={max}
+            value={value}
             disabled={disabled}
+            onClick={(event) => {
+              // Desktop browsers open the picker only from their own indicator.
+              try {
+                event.currentTarget.showPicker();
+              } catch {}
+            }}
             onChange={(event) => {
-              const digits = event.target.value.replace(/\D/g, "");
-              update({ ...parts, [part]: digits });
-              // Filled: move on to the next part.
-              if (digits.length === length)
-                (
-                  event.target.nextElementSibling as HTMLElement | null
-                )?.focus();
+              const [year, month, day] = event.target.value.split("-");
+              if (day) update({ year, month, day });
             }}
           />
-        );
-      })}
-      <span className="birth_calendar">
-        <Icon name="calendar" />
-        <input
-          type="date"
-          aria-label={t("account.adult.birth_calendar")}
-          tabIndex={-1}
-          min={BIRTH_MIN}
-          max={max}
-          value={value}
-          disabled={disabled}
-          onClick={(event) => {
-            // Desktop browsers open the picker only from their own indicator.
-            try {
-              event.currentTarget.showPicker();
-            } catch {}
-          }}
-          onChange={(event) => {
-            const [year, month, day] = event.target.value.split("-");
-            if (day) update({ year, month, day });
-          }}
-        />
-      </span>
+        </span>
+      </div>
     </div>
   );
 }

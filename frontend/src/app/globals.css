@@ -1759,25 +1759,41 @@ p {
   border: 2px solid var(--green);
   background: #1a2e24;
 }
-.birth_date {
-  display: grid;
-  grid-template-columns: 3fr 2fr 2fr 50px;
-  gap: 8px;
+.birth_box {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 50px;
+  background: #161514;
+  border: 1px solid #34322f;
+  border-radius: 8px;
+  padding: 0 12px;
+  margin-top: 9px;
+  color: #929992;
 }
-.birth_date > span:first-child {
-  grid-column: 1 / -1;
+.birth_box:focus-within {
+  border-color: var(--green);
 }
-.birth_date input {
+.birth_box > input {
+  width: 3.2em;
+  min-height: 0;
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  outline: 0;
   text-align: center;
+}
+.birth_box > input:not(.birth_year) {
+  width: 2em;
 }
 .birth_calendar {
   position: relative;
   display: grid;
   place-items: center;
-  min-height: 50px;
-  margin-top: 9px;
-  border: 1px solid #34322f;
-  border-radius: 8px;
+  width: 32px;
+  height: 32px;
+  margin-left: auto;
 }
 .birth_calendar svg {
   width: 20px;

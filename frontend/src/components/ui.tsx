@@ -14,6 +14,7 @@ import {
   ageConfig,
   localeNames,
   regionToday,
+  supportContact,
   supportedLocales,
   type Locale,
 } from "@/i18n";
@@ -764,7 +765,10 @@ export function Footer() {
         ))}
       </div>
       <div className="footer_info">
-        <span>{t("character.footer.company")}</span>
+        <span>
+          {t("character.footer.company")}{" "}
+          <a href={`mailto:${supportContact}`}>{supportContact}</a>
+        </span>
         <Link href="/preview">{t("common.preview_settings")}</Link>
       </div>
       {policy && (

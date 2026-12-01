@@ -12,6 +12,9 @@
     "rating_mark_url": "/rating/restricted.svg",
     "notice_key": "account.adult.notice_restricted"
   },
+  "legal": {
+    "support_contact": "dopia.official@gmail.com"
+  },
   "content": {
     "adult_mode_available": true
   }

@@ -329,7 +329,6 @@ function LoginOptions({
           {t(error)}
         </p>
       )}
-      <p className="login_note">{t("account.login.note")}</p>
     </>
   );
 }

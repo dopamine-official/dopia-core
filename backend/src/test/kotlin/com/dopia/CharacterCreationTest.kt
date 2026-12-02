@@ -954,6 +954,29 @@ class CharacterCreationTest(
                 .query(String::class.java)
                 .single()
         assertEquals("illegal_harmful|사유|$room", stored)
+        // Once the character turns adult, only a member who already has a room with it can report it.
+        val late = Browser().login()
+        val lateRoom =
+            json(late.send("POST", "/chats/open", """{"character_id":"$id"}""".toByteArray(), "application/json")).get("room_id").asString()
+        jdbc.sql("UPDATE characters SET is_adult = true WHERE id = :id").param("id", UUID.fromString(id)).update()
+        assertEquals(
+            200,
+            late
+                .send("POST", "/characters/$id/reports", """{"reason":"other","room_id":"$lateRoom"}""".toByteArray(), "application/json")
+                .statusCode(),
+        )
+        assertEquals(
+            404,
+            Browser()
+                .login()
+                .send(
+                    "POST",
+                    "/characters/$id/reports",
+                    """{"reason":"other"}""".toByteArray(),
+                    "application/json",
+                ).statusCode(),
+        )
+        jdbc.sql("UPDATE characters SET is_adult = false WHERE id = :id").param("id", UUID.fromString(id)).update()
         // A room that is not the reporter's is not kept.
         val other = Browser().login()
         other.send("POST", "/characters/$id/reports", """{"reason":"other","room_id":"$room"}""".toByteArray(), "application/json")

@@ -57,7 +57,16 @@ class CharacterReports(
             } catch (error: CharacterNotFound) {
                 throw missing
             }
-        if (!seen.canOpenNewRoom || seen.needsAdultMode) throw missing
+        // A room this member already has stays open after adult mode goes off or the character is taken down.
+        val inRoom =
+            jdbc
+                .sql(
+                    "SELECT count(*) FROM chat_rooms WHERE owner_account_id = :reporter AND character_id = :character AND deleted_at IS NULL",
+                ).param("reporter", identity.accountId)
+                .param("character", id)
+                .query(Int::class.java)
+                .single() > 0
+        if (!inRoom && (!seen.canOpenNewRoom || seen.needsAdultMode)) throw missing
         val stored =
             jdbc
                 .sql(

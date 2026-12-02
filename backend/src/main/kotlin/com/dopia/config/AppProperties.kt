@@ -30,6 +30,8 @@ data class AppProperties(
 
     data class Photo(
         val maxBytes: Long = 4L * 1024 * 1024,
+        /** Side of the square a profile photo is stored as, at most. */
+        val maxPx: Int = 512,
     )
 
     data class Storage(

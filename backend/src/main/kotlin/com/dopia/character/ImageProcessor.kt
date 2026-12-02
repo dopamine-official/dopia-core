@@ -151,11 +151,17 @@ class ImageProcessor(
     private val slots = java.util.concurrent.Semaphore(2)
 
     /** The centre square, at most `thumbnailMaxPx` on a side. */
-    fun thumbnail(bytes: ByteArray): ByteArray =
+    fun thumbnail(bytes: ByteArray): ByteArray = square(bytes, settings.thumbnailMaxPx)
+
+    /** The centre square, at most [maxPx] on a side. Never scaled up. */
+    fun square(
+        bytes: ByteArray,
+        maxPx: Int,
+    ): ByteArray =
         convert(bytes) { image ->
             val side = minOf(image.width, image.height)
             val square = image.cover(side, side)
-            if (side > settings.thumbnailMaxPx) square.scaleTo(settings.thumbnailMaxPx, settings.thumbnailMaxPx) else square
+            if (side > maxPx) square.scaleTo(maxPx, maxPx) else square
         }
 
     /** The whole picture, its longer side at most `imageMaxPx`. Never scaled up. */

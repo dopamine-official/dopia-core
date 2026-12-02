@@ -73,6 +73,7 @@ class AccountService(
     private val i18n: I18n,
     private val characters: com.dopia.character.CharacterRepository,
     private val creators: com.dopia.character.CharacterCreators,
+    private val images: com.dopia.character.ImageProcessor,
 ) {
     private val log = LoggerFactory.getLogger(AccountService::class.java)
     private val headerAccount = "X-Preview-Account"
@@ -274,14 +275,13 @@ class AccountService(
         }
         var photoUrl: String? = null
         if (photo != null) {
-            val type =
-                detectImageType(photo)
-                    ?: throw ApiException(
-                        "photo_type_invalid",
-                        HttpStatus.UNPROCESSABLE_CONTENT,
-                        listOf(FieldError("photo", "invalid_type")),
-                        "unsupported image format",
-                    )
+            detectImageType(photo)
+                ?: throw ApiException(
+                    "photo_type_invalid",
+                    HttpStatus.UNPROCESSABLE_CONTENT,
+                    listOf(FieldError("photo", "invalid_type")),
+                    "unsupported image format",
+                )
             if (photo.size > properties.photo.maxBytes) {
                 throw ApiException(
                     "file_too_large",
@@ -290,7 +290,19 @@ class AccountService(
                     "photo exceeds the size limit",
                 )
             }
-            photoUrl = storage.store(identity.accountId, photo, type)
+            // Stored as a small square webp, never the received file (as character images are).
+            val square =
+                try {
+                    images.square(photo, properties.photo.maxPx)
+                } catch (error: com.dopia.character.InvalidImage) {
+                    throw ApiException(
+                        "photo_type_invalid",
+                        HttpStatus.UNPROCESSABLE_CONTENT,
+                        listOf(FieldError("photo", "invalid_type")),
+                        "photo could not be read: ${error.message}",
+                    )
+                }
+            photoUrl = storage.store(identity.accountId, square, ImageType.WEBP)
         }
         val previous = accounts.find(identity.accountId)?.photoUrl
         try {

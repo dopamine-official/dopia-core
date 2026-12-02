@@ -544,6 +544,11 @@ function ChatRoom({ roomId }: { roomId: string }) {
                       ? { images: [] }
                       : { images: sceneImages, saved: true })}
                     onImageLoad={keepBottom}
+                    onRegenerate={
+                      message === lastReply && !generating
+                        ? () => void regenerate()
+                        : undefined
+                    }
                   />
                 ))}
                 {pending && !hasPendingUser && (
@@ -577,16 +582,6 @@ function ChatRoom({ roomId }: { roomId: string }) {
                       <span />
                     </span>
                   </div>
-                ) : lastReply ? (
-                  <button
-                    className="regenerate_button"
-                    type="button"
-                    aria-label={t("chat.regenerate")}
-                    title={t("chat.regenerate")}
-                    onClick={() => void regenerate()}
-                  >
-                    <Icon name="reset" />
-                  </button>
                 ) : null}
               </div>
             </div>
@@ -732,6 +727,7 @@ function Bubble({
   images,
   saved,
   onImageLoad,
+  onRegenerate,
 }: {
   message: Message;
   /** The status window of the character's reply before this one, to mark what changed. */
@@ -741,6 +737,8 @@ function Bubble({
   /** Read from the room, so its picture addresses are the server's (lib/scene-images.ts). */
   saved?: boolean;
   onImageLoad?: () => void;
+  /** Set on the reply that can be asked for again: the button sits on the time's line. */
+  onRegenerate?: () => void;
 }) {
   const { t } = useSession();
   // Only the character writes a status window; a user's text is shown as typed.
@@ -771,12 +769,25 @@ function Bubble({
           {markStatusChanges(previousStatus, status)}
         </p>
       )}
-      <time dateTime={message.created_at}>
-        {new Intl.DateTimeFormat(locale, {
-          hour: "numeric",
-          minute: "2-digit",
-        }).format(new Date(message.created_at))}
-      </time>
+      <div className="message_meta">
+        <time dateTime={message.created_at}>
+          {new Intl.DateTimeFormat(locale, {
+            hour: "numeric",
+            minute: "2-digit",
+          }).format(new Date(message.created_at))}
+        </time>
+        {onRegenerate && (
+          <button
+            className="regenerate_button"
+            type="button"
+            aria-label={t("chat.regenerate")}
+            title={t("chat.regenerate")}
+            onClick={onRegenerate}
+          >
+            <Icon name="reset" />
+          </button>
+        )}
+      </div>
     </div>
   );
 }

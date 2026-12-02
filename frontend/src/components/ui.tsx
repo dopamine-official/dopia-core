@@ -770,7 +770,6 @@ export function Footer() {
           {t("character.footer.contact")}{" "}
           <a href={`mailto:${supportContact}`}>{supportContact}</a>
         </span>
-        <Link href="/preview">{t("common.preview_settings")}</Link>
       </div>
       {policy && (
         <Modal

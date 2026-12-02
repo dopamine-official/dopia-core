@@ -16,8 +16,6 @@
   "action_failed": "Something went wrong. Please try again.",
   "storage_failed": "Browser storage is unavailable. Please check your browser settings.",
   "skip": "Skip to content",
-  "preview": "Local preview",
-  "preview_settings": "Preview settings",
   "language_changed": "Language changed.",
   "offline": "You are offline. Reconnect and try again.",
   "network_error": "Could not connect to the server. Check your connection and try again.",

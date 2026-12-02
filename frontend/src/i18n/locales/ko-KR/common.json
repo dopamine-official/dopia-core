@@ -16,8 +16,6 @@
   "action_failed": "처리하지 못했어요. 다시 시도해 주세요.",
   "storage_failed": "브라우저 저장소를 사용할 수 없어요. 브라우저 설정을 확인해 주세요.",
   "skip": "본문으로 건너뛰기",
-  "preview": "로컬 미리보기",
-  "preview_settings": "미리보기 설정",
   "language_changed": "언어를 변경했어요.",
   "offline": "오프라인이에요. 연결 후 다시 시도해 주세요.",
   "network_error": "서버에 연결하지 못했어요. 연결 상태를 확인하고 다시 시도해 주세요.",

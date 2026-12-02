@@ -1314,15 +1314,6 @@ p {
 .loading_rows .skeleton {
   height: 72px;
 }
-.preview_main > h1 {
-  margin-top: 18px;
-}
-.preview_main .box h2 {
-  margin-bottom: 12px;
-}
-.preview_main .field:first-child {
-  margin-top: 0;
-}
 .event_list {
   list-style: none;
   margin: 16px 0 0;

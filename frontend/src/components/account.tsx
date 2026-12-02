@@ -29,6 +29,8 @@ function ProfileScreen() {
   const { account, t } = useSession();
   const [edit, setEdit] = useState(false);
   const [withdraw, setWithdraw] = useState(false);
+  // Remaining credits are lost for good, so the member confirms that before withdrawing.
+  const [creditsLost, setCreditsLost] = useState(false);
   const { busy, leave: leaveAs } = useLeave();
   const leave = (remove = false) => leaveAs(remove, () => setWithdraw(false));
   const send = useTrack();
@@ -94,6 +96,7 @@ function ProfileScreen() {
               disabled={busy}
               onClick={() => {
                 send("withdraw_clicked");
+                setCreditsLost(false);
                 setWithdraw(true);
               }}
             >
@@ -111,14 +114,27 @@ function ProfileScreen() {
             cancelWithdraw(reason === "button" ? "cancel" : reason)
           }
         >
-          <p className="muted">{t("account.me.withdraw_body")}</p>
+          <ul className="notice_list">
+            <li>{t("account.me.withdraw_body")}</li>
+            <li>{t("account.me.withdraw_credits")}</li>
+            <li>{t("account.me.withdraw_credits_lost")}</li>
+          </ul>
+          <label className="confirm_check">
+            <input
+              type="checkbox"
+              checked={creditsLost}
+              disabled={busy}
+              onChange={(event) => setCreditsLost(event.target.checked)}
+            />
+            <span>{t("account.me.withdraw_credits_confirm")}</span>
+          </label>
           <div className="modal_actions">
             <button className="button" onClick={() => cancelWithdraw("cancel")}>
               {t("common.cancel")}
             </button>
             <button
               className="button danger"
-              disabled={busy}
+              disabled={busy || !creditsLost}
               onClick={() => void leave(true)}
             >
               {t("account.me.withdraw")}

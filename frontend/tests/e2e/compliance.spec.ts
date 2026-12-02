@@ -75,6 +75,7 @@ test.describe("terms", () => {
     await signIn(page);
     await page.goto("/me");
     await page.getByRole("button", { name: "회원 탈퇴", exact: true }).click();
+    await page.getByRole("dialog").getByRole("checkbox").check();
     await page
       .getByRole("dialog")
       .getByRole("button", { name: "회원 탈퇴", exact: true })

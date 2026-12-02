@@ -24,7 +24,10 @@
     "withdraw": "刪除帳號",
     "withdraw_notice": "刪除此帳號的個人資料與對話。",
     "withdraw_title": "要刪除帳號嗎？",
-    "withdraw_body": "此瀏覽器中儲存的帳號與對話將被刪除，無法復原。",
+    "withdraw_body": "帳號與對話將全部刪除，且無法復原。",
+    "withdraw_credits": "持有的點數將全部消失。",
+    "withdraw_credits_lost": "消失的點數無法使用或退款，重新註冊也不會恢復。",
+    "withdraw_credits_confirm": "我已確認點數將會消失且無法退款",
     "nickname_invalid": "暱稱請使用 2 到 16 個文字、數字、空格或 _ - .。"
   },
   "menu": {

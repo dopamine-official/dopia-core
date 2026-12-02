@@ -57,6 +57,7 @@ data class MessageView(
     val clientMessageId: UUID?,
     val turnStatus: String?,
     val errorCode: String?,
+    val rating: String?,
 )
 
 data class RoomView(
@@ -197,7 +198,7 @@ class ChatService(
                     ),
                 messages =
                     messages.map {
-                        MessageView(it.id, it.role, it.content, it.createdAt, it.clientMessageId, it.turnStatus, it.errorCode)
+                        MessageView(it.id, it.role, it.content, it.createdAt, it.clientMessageId, it.turnStatus, it.errorCode, it.rating)
                     },
                 generating = messages.any { it.turnStatus == "generating" },
             )
@@ -223,6 +224,21 @@ class ChatService(
                 },
             )
         }!!
+
+    /** A reply is marked good (up) or bad (down); null takes the mark back. */
+    fun rate(
+        identity: Identity,
+        roomId: UUID,
+        messageId: UUID,
+        rating: String?,
+    ) {
+        tx.execute {
+            ownedRoom(identity, roomId)
+            if (!repository.rateReply(roomId, messageId, rating)) {
+                throw ApiException("message_not_found", HttpStatus.NOT_FOUND, message = "no such reply")
+            }
+        }
+    }
 
     // 4-1-6 delete
 

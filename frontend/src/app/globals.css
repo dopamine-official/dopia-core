@@ -1115,7 +1115,11 @@ p {
 .message_wrap.user .message_meta {
   justify-content: flex-end;
 }
-.regenerate_button {
+.reply_actions {
+  display: flex;
+  gap: 2px;
+}
+.reply_actions button {
   display: grid;
   place-items: center;
   width: 24px;
@@ -1126,11 +1130,14 @@ p {
   color: #8b8680;
   cursor: pointer;
 }
-.regenerate_button:hover {
+.reply_actions button:hover {
   background: #252422;
   color: #f1eee9;
 }
-.regenerate_button svg {
+.reply_actions button[aria-pressed="true"] {
+  color: var(--green);
+}
+.reply_actions svg {
   width: 15px;
   height: 15px;
 }

@@ -28,6 +28,8 @@ data class MessageRow(
     val clientMessageId: UUID?,
     val turnStatus: String?,
     val errorCode: String?,
+    /** The member's rating of this reply: up, down or none. */
+    val rating: String? = null,
 )
 
 data class TurnRow(
@@ -86,11 +88,13 @@ class ChatRepository(
                 clientMessageId = rs.uuid("client_message_id"),
                 turnStatus = rs.getString("turn_status"),
                 errorCode = rs.getString("error_code"),
+                rating = rs.getString("rating"),
             )
         }
     private val messageSelect = """
         SELECT m.id, m.room_id, m.turn_id, m.seq, m.role, m.content, m.created_at,
-               t.client_message_id, t.status AS turn_status, t.error_code
+               t.client_message_id, t.status AS turn_status, t.error_code,
+               CASE WHEN m.role = 'assistant' THEN t.rating END AS rating
         FROM chat_messages m LEFT JOIN chat_turns t ON t.id = m.turn_id
     """
 
@@ -323,8 +327,8 @@ class ChatRepository(
         jdbc
             .sql(
                 """
-            INSERT INTO chat_replaced_replies (turn_id, ai_request_id, content, model, created_at)
-            SELECT t.id, t.ai_request_id, m.content, t.model, m.created_at
+            INSERT INTO chat_replaced_replies (turn_id, ai_request_id, content, model, created_at, rating)
+            SELECT t.id, t.ai_request_id, m.content, t.model, m.created_at, t.rating
             FROM chat_turns t JOIN chat_messages m ON m.id = t.assistant_message_id WHERE t.id = :id
             """,
             ).param("id", turnId)
@@ -337,10 +341,24 @@ class ChatRepository(
             .param("content", content)
             .update()
         jdbc
-            .sql("UPDATE chat_turns SET ai_request_id = regenerate_request_id WHERE id = :id")
+            .sql("UPDATE chat_turns SET ai_request_id = regenerate_request_id, rating = NULL WHERE id = :id")
             .param("id", turnId)
             .update()
     }
+
+    /** False when the message is not a finished reply of this room. */
+    fun rateReply(
+        roomId: UUID,
+        messageId: UUID,
+        rating: String?,
+    ): Boolean =
+        jdbc
+            .sql(
+                "UPDATE chat_turns SET rating = :rating WHERE room_id = :room AND assistant_message_id = :message AND status = 'completed'",
+            ).param("rating", rating)
+            .param("room", roomId)
+            .param("message", messageId)
+            .update() == 1
 
     fun lockTurn(id: UUID): TurnRow? =
         jdbc

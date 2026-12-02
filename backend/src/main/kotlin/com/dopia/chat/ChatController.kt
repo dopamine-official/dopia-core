@@ -100,7 +100,20 @@ class ChatController(
             }
         if (errors.isNotEmpty()) throw ApiException.invalidInput(*errors.toTypedArray())
         val clientMessageId = uuid(body.clientMessageId, "client_message_id")
-        val start = chat.startTurn(identity, locale, uuid(roomId, "room_id"), content, clientMessageId)
+        return stream(chat.startTurn(identity, locale, uuid(roomId, "room_id"), content, clientMessageId))
+    }
+
+    /** The last reply again: the stream is the one a send gets. */
+    @PostMapping("/{room_id}/regenerate", produces = [MediaType.TEXT_EVENT_STREAM_VALUE])
+    @RequiresConsent
+    @RequiresMember
+    fun regenerate(
+        identity: Identity,
+        locale: RequestLocale,
+        @PathVariable("room_id") roomId: String,
+    ): ResponseEntity<SseEmitter> = stream(chat.startRegeneration(identity, locale, uuid(roomId, "room_id")))
+
+    private fun stream(start: TurnStart): ResponseEntity<SseEmitter> {
         val emitter = SseEmitter(properties.ai.timeout.toMillis() + 30_000)
         when (start) {
             is TurnStart.Replay -> {

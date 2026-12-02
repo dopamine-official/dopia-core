@@ -1104,6 +1104,27 @@ p {
   border: 1px solid #3a3834;
   border-radius: 18px;
 }
+.regenerate_button {
+  align-self: flex-start;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-top: -6px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: #8b8680;
+  cursor: pointer;
+}
+.regenerate_button:hover {
+  background: #252422;
+  color: #f1eee9;
+}
+.regenerate_button svg {
+  width: 17px;
+  height: 17px;
+}
 .typing {
   align-self: flex-start;
   background: #252422;

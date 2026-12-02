@@ -403,4 +403,81 @@ class ChatFlowTest(
         )
         assertEquals("normal", browser.json("GET", "/mock/scenario").get("response").asString())
     }
+
+    @Test
+    fun `the last reply is generated again in place, and the one it replaced is kept`() {
+        val browser = Browser()
+        browser.login()
+        val room = browser.json("POST", "/chats/open", """{"character_id":"$winter"}""").get("room_id").asString()
+        val roomId = UUID.fromString(room)
+
+        fun request() =
+            jdbc
+                .sql("SELECT ai_request_id FROM chat_turns WHERE room_id = :room")
+                .param("room", roomId)
+                .query(String::class.java)
+                .single()
+
+        fun kept() =
+            jdbc
+                .sql("SELECT r.ai_request_id FROM chat_replaced_replies r JOIN chat_turns t ON t.id = r.turn_id WHERE t.room_id = :room")
+                .param("room", roomId)
+                .query(String::class.java)
+                .list()
+        // The room's first message is no reply to ask for again.
+        val none = browser.call("POST", "/chats/$room/regenerate")
+        assertEquals(409, none.statusCode())
+        assertEquals("nothing_to_regenerate", mapper.readTree(none.body()).get("code").asString())
+
+        assertTrue(send(browser, room, "안녕").body().contains("event:completed"))
+        val before = browser.json("GET", "/chats/$room").get("messages")
+        val first = request()
+        val again = browser.call("POST", "/chats/$room/regenerate")
+        assertTrue(again.body().contains("event:completed"), again.body())
+        val after = browser.json("GET", "/chats/$room")
+        // Same messages, same reply id: only what the reply says is new.
+        assertEquals(before.size(), after.get("messages").size())
+        assertEquals(
+            before.last().get("id").asString(),
+            after
+                .get("messages")
+                .last()
+                .get("id")
+                .asString(),
+        )
+        assertEquals(
+            "completed",
+            after
+                .get("messages")
+                .last()
+                .get("turn_status")
+                .asString(),
+        )
+        assertEquals(false, after.get("generating").asBoolean())
+        assertEquals(listOf(first), kept())
+        val second = request()
+        assertNotEquals(first, second)
+        val completed = browser.json("GET", "/mock/events").filter { it.get("name").asString() == "server_turn_completed" }
+        assertEquals(listOf(first), completed.mapNotNull { it.get("properties").get("regenerated_from")?.asString() })
+
+        // A regeneration that fails leaves the reply as it was.
+        browser.json("PUT", "/mock/scenario", """{"response":"fail","home":"normal"}""")
+        val failed = browser.call("POST", "/chats/$room/regenerate")
+        assertTrue(failed.body().contains("event:failed"), failed.body())
+        val kept = browser.json("GET", "/chats/$room")
+        assertEquals(
+            "completed",
+            kept
+                .get("messages")
+                .last()
+                .get("turn_status")
+                .asString(),
+        )
+        assertEquals(false, kept.get("generating").asBoolean())
+        assertEquals(second, request())
+        assertEquals(listOf(first), kept())
+        // The next message still follows the reply.
+        assertTrue(send(browser, room, "그다음").body().contains("event:completed"))
+        assertEquals(before.size() + 2, browser.json("GET", "/chats/$room").get("messages").size())
+    }
 }

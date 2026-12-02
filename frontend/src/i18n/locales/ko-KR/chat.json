@@ -9,6 +9,8 @@
   "action": "행동 묘사 입력",
   "generating": "응답을 생성 중입니다",
   "regenerating": "모델이 응답을 거절하여 재생성 중입니다",
+  "regenerate": "답변 다시 생성",
+  "regenerate_failed": "답변을 다시 생성하지 못했어요.",
   "failed": "메시지 전송에 실패했어요. 입력 내용을 복구했어요.",
   "rejected": "답변이 거절됐어요. 입력 내용을 복구했어요.",
   "bottom": "맨 아래로",

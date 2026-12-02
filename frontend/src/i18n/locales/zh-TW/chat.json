@@ -9,6 +9,8 @@
   "action": "插入動作描述",
   "generating": "正在產生回覆",
   "regenerating": "模型拒絕了回覆，正在重新產生",
+  "regenerate": "重新生成回覆",
+  "regenerate_failed": "無法重新生成回覆。",
   "failed": "訊息傳送失敗，已還原輸入內容。",
   "rejected": "回覆被拒絕了，已還原您輸入的內容。",
   "bottom": "捲動至底部",

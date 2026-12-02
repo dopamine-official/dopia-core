@@ -9,6 +9,8 @@
   "action": "Add an action",
   "generating": "Writing a reply",
   "regenerating": "The model refused the reply. Writing it again",
+  "regenerate": "Regenerate reply",
+  "regenerate_failed": "Couldn't regenerate the reply.",
   "failed": "Message failed to send. Your text has been restored.",
   "rejected": "The reply was refused. Your message has been restored.",
   "bottom": "Scroll to bottom",

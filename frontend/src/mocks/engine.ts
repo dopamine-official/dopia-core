@@ -153,9 +153,10 @@ export function login(state: State, provider: "google") {
   if (!previous.is_guest) return previous;
   let member = state.accounts.find((value) => value.provider === provider);
   if (!member) {
-    let nickname = "Google Explorer";
-    while (state.accounts.some((value) => value.nickname === nickname))
-      nickname += " ✦";
+    // As the server does: 유저 and eight random digits, never the provider's name.
+    let nickname: string;
+    do nickname = `유저${Math.floor(10_000_000 + Math.random() * 90_000_000)}`;
+    while (state.accounts.some((value) => value.nickname === nickname));
     member = {
       account_id: id(),
       is_guest: false,

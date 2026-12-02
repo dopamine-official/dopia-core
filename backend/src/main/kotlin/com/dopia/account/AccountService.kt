@@ -24,6 +24,7 @@ import java.time.LocalDate
 import java.time.Period
 import java.time.format.DateTimeParseException
 import java.util.UUID
+import kotlin.random.Random
 
 data class AccountView(
     val accountId: UUID,
@@ -405,7 +406,7 @@ class AccountService(
                 val memberId =
                     existing?.id ?: run {
                         isNewMember = true
-                        val id = accounts.insertMember(uniqueNickname(profile.name ?: DEFAULT_NAME), profile.email)
+                        val id = accounts.insertMember(newNickname(), profile.email)
                         accounts.upsertIdentity(profile.provider, profile.subject, id)
                         id
                     }
@@ -471,10 +472,12 @@ class AccountService(
         return consentPerson(accountId) + verification
     }
 
-    private fun uniqueNickname(base: String): String {
-        var candidate = base.filterNot { it.isISOControl() }.trim().ifEmpty { "Explorer" }
-        while (accounts.nicknameTaken(candidate, null)) candidate += " ✦"
-        return candidate
+    /** Every new member starts as 유저 and eight random digits; the provider's name is not used. */
+    private fun newNickname(): String {
+        while (true) {
+            val candidate = "유저" + Random.nextInt(10_000_000, 100_000_000)
+            if (!accounts.nicknameTaken(candidate, null)) return candidate
+        }
     }
 
     @Scheduled(initialDelayString = "PT1M", fixedDelayString = "PT1H")
@@ -484,7 +487,6 @@ class AccountService(
 
     companion object {
         const val BIRTH_DATE_ONLY = "birth_date_only"
-        const val DEFAULT_NAME = "Google Explorer"
         val GENDERS = setOf("male", "female")
         val EARLIEST_BIRTH_DATE: LocalDate = LocalDate.of(1900, 1, 1)
     }

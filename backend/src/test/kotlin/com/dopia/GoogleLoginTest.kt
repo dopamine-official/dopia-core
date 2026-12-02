@@ -186,7 +186,7 @@ class GoogleLoginTest(
 
         val me = mapper.readTree(browser.get("/account/me").body())
         assertEquals(false, me.get("is_guest").asBoolean())
-        assertEquals("Jane Doe", me.get("nickname").asString())
+        assertTrue(Regex("유저\\d{8}").matches(me.get("nickname").asString()))
         // The guest's consents came along: the member chats right away.
         assertEquals(200, browser.post("/chats/open", winter).statusCode())
 

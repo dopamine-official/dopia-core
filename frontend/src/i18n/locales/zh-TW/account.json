@@ -1,7 +1,6 @@
 {
   "login": {
-    "title": "讓故事繼續",
-    "description": "登入，繼續屬於你的對話。",
+    "description": "登入後即可使用服務",
     "google": "使用 Google 登入",
     "failed": "登入失敗，請再試一次。",
     "button": "登入"

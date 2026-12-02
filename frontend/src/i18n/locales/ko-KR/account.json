@@ -1,7 +1,6 @@
 {
   "login": {
-    "title": "이야기를 이어가세요",
-    "description": "로그인하고 나만의 대화를 이어가세요.",
+    "description": "로그인 후 서비스를 이용하세요",
     "google": "Google로 로그인",
     "failed": "로그인하지 못했어요. 다시 시도해 주세요.",
     "button": "로그인"

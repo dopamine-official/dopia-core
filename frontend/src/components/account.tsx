@@ -114,9 +114,11 @@ function ProfileScreen() {
             cancelWithdraw(reason === "button" ? "cancel" : reason)
           }
         >
-          <p className="muted">{t("account.me.withdraw_body")}</p>
-          <p className="muted">{t("account.me.withdraw_credits")}</p>
-          <p className="muted">{t("account.me.withdraw_credits_lost")}</p>
+          <ul className="notice_list">
+            <li>{t("account.me.withdraw_body")}</li>
+            <li>{t("account.me.withdraw_credits")}</li>
+            <li>{t("account.me.withdraw_credits_lost")}</li>
+          </ul>
           <label className="confirm_check">
             <input
               type="checkbox"

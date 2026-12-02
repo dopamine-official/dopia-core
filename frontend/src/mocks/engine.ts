@@ -74,6 +74,8 @@ export type State = {
   // Kept apart from the account so it never goes out in a response (ACCOUNT 5-1-3).
   compliance?: Record<string, Compliance>;
   characters?: StoredCharacter[];
+  // Who reported which character.
+  reports?: { account_id: string; character_id: string }[];
 };
 type Compliance = {
   consents: string[];
@@ -396,6 +398,18 @@ export function home(state: State, locale: Locale) {
       },
     ],
   };
+}
+export function report(state: State, characterId: string) {
+  const user = account(state);
+  if (user.is_guest) throw new ApiError("forbidden", 403);
+  const reports = (state.reports ??= []);
+  // The day's cap of chat-server (CharacterReports.DAILY_MAX); the mock never ages them out.
+  if (
+    reports.filter((value) => value.account_id === user.account_id).length >= 10
+  )
+    throw new ApiError("report_limit_reached", 429);
+  reports.push({ account_id: user.account_id, character_id: characterId });
+  return { reported: true };
 }
 export function ownedRoom(state: State, roomId: string) {
   const user = account(state);

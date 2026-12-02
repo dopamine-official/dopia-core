@@ -25,7 +25,7 @@
     "withdraw_notice": "刪除此帳號的個人資料與對話。",
     "withdraw_title": "要刪除帳號嗎？",
     "withdraw_body": "此瀏覽器中儲存的帳號與對話將被刪除，無法復原。",
-    "nickname_invalid": "請確認暱稱符合輸入規則。"
+    "nickname_invalid": "暱稱請使用 2 到 16 個文字、數字、空格或 _ - .。"
   },
   "menu": {
     "name": "我的選單",

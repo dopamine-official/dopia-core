@@ -187,7 +187,7 @@ test("profile server validation and upload size errors have distinct guidance", 
   await page.getByLabel("닉네임", { exact: true }).fill("서버 검증 확인");
   await page.getByRole("button", { name: "저장", exact: true }).click();
   await expect(page.getByRole("dialog").getByRole("alert")).toHaveText(
-    "닉네임 입력 조건을 확인해 주세요.",
+    "닉네임은 2~16자의 글자, 숫자, 띄어쓰기, _ - . 만 쓸 수 있어요.",
   );
   await page.getByRole("button", { name: "저장", exact: true }).click();
   await expect(page.getByRole("dialog").getByRole("alert")).toContainText(

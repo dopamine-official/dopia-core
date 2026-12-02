@@ -226,8 +226,13 @@ class ServerEventsTest(
         browser.json("POST", "/account/guest")
         val member = browser.json("POST", "/mock/login", """{"provider":"google"}""").get("account_id").asString()
         val boundary = "e2e-boundary"
-        val form = "--$boundary\r\nContent-Disposition: form-data; name=\"nickname\"\r\n\r\n기록 확인 ${UUID.randomUUID()}\r\n--$boundary--\r\n"
-        val saved = browser.call("PATCH", "/account/me", form, "multipart/form-data; boundary=$boundary")
+        val save = { nickname: String ->
+            val form = "--$boundary\r\nContent-Disposition: form-data; name=\"nickname\"\r\n\r\n$nickname\r\n--$boundary--\r\n"
+            browser.call("PATCH", "/account/me", form, "multipart/form-data; boundary=$boundary")
+        }
+        // 2 to 16 characters of letters, digits, spaces and _ - . (ACCOUNT nickname rule).
+        for (refused in listOf("가", "가".repeat(17), "별 ★", "<b>bold</b>")) assertEquals(422, save(refused).statusCode(), refused)
+        val saved = save("記錄_${UUID.randomUUID().toString().take(8)}")
         assertEquals(200, saved.statusCode(), saved.body())
         assertEquals("nickname", named(member, "server_profile_updated").first().properties["changed"])
     }

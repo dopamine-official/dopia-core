@@ -148,14 +148,16 @@ export function guest(state: State) {
   event(state, "guest_created");
   return result;
 }
-export function login(state: State, provider: "google") {
+export function login(state: State, provider: "google", locale = "") {
   const previous = account(state);
   if (!previous.is_guest) return previous;
   let member = state.accounts.find((value) => value.provider === provider);
   if (!member) {
-    // As the server does: 유저 and eight random digits, never the provider's name.
+    // As the server does: "user" in the sign-up language and eight random digits.
+    const prefix = { ko: "유저", zh: "使用者" }[locale.split("-")[0]] ?? "User";
     let nickname: string;
-    do nickname = `유저${Math.floor(10_000_000 + Math.random() * 90_000_000)}`;
+    do
+      nickname = `${prefix}${Math.floor(10_000_000 + Math.random() * 90_000_000)}`;
     while (state.accounts.some((value) => value.nickname === nickname));
     member = {
       account_id: id(),

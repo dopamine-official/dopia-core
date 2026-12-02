@@ -390,6 +390,7 @@ class AccountService(
         profile: ProviderProfile,
         guestAccountId: UUID?,
         response: HttpServletResponse,
+        locale: String? = null,
     ): UUID {
         val token = Tokens.random()
         var isNewMember = false
@@ -406,7 +407,7 @@ class AccountService(
                 val memberId =
                     existing?.id ?: run {
                         isNewMember = true
-                        val id = accounts.insertMember(newNickname(), profile.email)
+                        val id = accounts.insertMember(newNickname(locale), profile.email)
                         accounts.upsertIdentity(profile.provider, profile.subject, id)
                         id
                     }
@@ -472,10 +473,19 @@ class AccountService(
         return consentPerson(accountId) + verification
     }
 
-    /** Every new member starts as 유저 and eight random digits; the provider's name is not used. */
-    private fun newNickname(): String {
+    /**
+     * Every new member starts as "user" in the language they signed up in and eight random
+     * digits; the provider's name is not used.
+     */
+    private fun newNickname(locale: String?): String {
+        val prefix =
+            when (locale?.substringBefore('-')) {
+                "ko" -> "유저"
+                "zh" -> "使用者"
+                else -> "User"
+            }
         while (true) {
-            val candidate = "유저" + Random.nextInt(10_000_000, 100_000_000)
+            val candidate = prefix + Random.nextInt(10_000_000, 100_000_000)
             if (!accounts.nicknameTaken(candidate, null)) return candidate
         }
     }

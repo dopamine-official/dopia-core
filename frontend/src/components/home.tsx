@@ -195,11 +195,6 @@ function HomeScreen() {
                 <section key={section.id}>
                   <div className="section_heading">
                     <h1>{section.name}</h1>
-                    <span>
-                      {new Intl.NumberFormat(locale).format(
-                        section.characters.length,
-                      )}
-                    </span>
                   </div>
                   <div className="card_grid">
                     {section.characters.map((character, index) => (

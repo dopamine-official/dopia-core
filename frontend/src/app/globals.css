@@ -564,10 +564,6 @@ p {
 .section_heading h1 {
   font-size: 26px;
 }
-.section_heading > span {
-  font-size: 13px;
-  color: #7b8780;
-}
 .card_grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

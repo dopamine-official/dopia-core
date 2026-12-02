@@ -460,6 +460,82 @@ class ChatFlowTest(
         val completed = browser.json("GET", "/mock/events").filter { it.get("name").asString() == "server_turn_completed" }
         assertEquals(listOf(first), completed.mapNotNull { it.get("properties").get("regenerated_from")?.asString() })
 
+        // The reply is rated, the rating is read back with the room, and null takes it back.
+        val reply =
+            after
+                .get("messages")
+                .last()
+                .get("id")
+                .asString()
+
+        fun rate(
+            message: String,
+            body: String,
+        ) = browser.call("PUT", "/chats/$room/messages/$message/rating", body).statusCode()
+
+        fun rating() =
+            browser
+                .json("GET", "/chats/$room")
+                .get("messages")
+                .last()
+                .get("rating")
+        assertEquals(422, rate(reply, """{"rating":"great"}"""))
+        // Only a reply can be rated: not the member's own message, not another member's room.
+        assertEquals(
+            404,
+            rate(
+                after
+                    .get("messages")
+                    .get(1)
+                    .get("id")
+                    .asString(),
+                """{"rating":"up"}""",
+            ),
+        )
+        val stranger = Browser()
+        stranger.login()
+        assertEquals(404, stranger.call("PUT", "/chats/$room/messages/$reply/rating", """{"rating":"up"}""").statusCode())
+        assertEquals(204, rate(reply, """{"rating":"down"}"""))
+        assertEquals("down", rating().asString())
+        assertTrue(
+            browser
+                .json("GET", "/chats/$room")
+                .get("messages")
+                .get(1)
+                .get("rating")
+                .isNull,
+        )
+        assertEquals(204, rate(reply, """{"rating":null}"""))
+        assertTrue(rating().isNull)
+        // Each saved rating is an event that names the reply's AI request (TRACKING-PLAN 9-3-6).
+        val rated = browser.json("GET", "/mock/events").filter { it.get("name").asString() == "server_reply_rated" }
+        assertEquals(listOf("none", "down"), rated.map { it.get("properties").get("rating").asString() })
+        assertEquals(setOf(second), rated.map { it.get("properties").get("ai_request_id").asString() }.toSet())
+        assertEquals(
+            "stub",
+            rated
+                .first()
+                .get("properties")
+                .get("model")
+                .asString(),
+        )
+        // A new reply starts unrated; the one it replaced keeps its rating.
+        assertEquals(204, rate(reply, """{"rating":"up"}"""))
+        assertTrue(browser.call("POST", "/chats/$room/regenerate").body().contains("event:completed"))
+        assertTrue(rating().isNull)
+        assertEquals(
+            listOf(null, "up"),
+            jdbc
+                .sql(
+                    "SELECT r.rating FROM chat_replaced_replies r JOIN chat_turns t ON t.id = r.turn_id " +
+                        "WHERE t.room_id = :room ORDER BY r.replaced_at",
+                ).param("room", roomId)
+                .query { rs, _ -> rs.getString(1) }
+                .list(),
+        )
+
+        val third = request()
+
         // A regeneration that fails leaves the reply as it was.
         browser.json("PUT", "/mock/scenario", """{"response":"fail","home":"normal"}""")
         val failed = browser.call("POST", "/chats/$room/regenerate")
@@ -474,8 +550,8 @@ class ChatFlowTest(
                 .asString(),
         )
         assertEquals(false, kept.get("generating").asBoolean())
-        assertEquals(second, request())
-        assertEquals(listOf(first), kept())
+        assertEquals(third, request())
+        assertEquals(setOf(first, second), kept().toSet())
         // The next message still follows the reply.
         assertTrue(send(browser, room, "그다음").body().contains("event:completed"))
         assertEquals(before.size() + 2, browser.json("GET", "/chats/$room").get("messages").size())

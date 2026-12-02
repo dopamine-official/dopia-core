@@ -57,6 +57,7 @@ data class MessageView(
     val clientMessageId: UUID?,
     val turnStatus: String?,
     val errorCode: String?,
+    val rating: String?,
 )
 
 data class RoomView(
@@ -197,7 +198,7 @@ class ChatService(
                     ),
                 messages =
                     messages.map {
-                        MessageView(it.id, it.role, it.content, it.createdAt, it.clientMessageId, it.turnStatus, it.errorCode)
+                        MessageView(it.id, it.role, it.content, it.createdAt, it.clientMessageId, it.turnStatus, it.errorCode, it.rating)
                     },
                 generating = messages.any { it.turnStatus == "generating" },
             )
@@ -223,6 +224,37 @@ class ChatService(
                 },
             )
         }!!
+
+    /** A reply is marked good (up) or bad (down); null takes the mark back. */
+    fun rate(
+        identity: Identity,
+        roomId: UUID,
+        messageId: UUID,
+        rating: String?,
+    ) {
+        val (room, turn) =
+            tx.execute {
+                val room = ownedRoom(identity, roomId)
+                val turn =
+                    repository.rateReply(roomId, messageId, rating)
+                        ?: throw ApiException("message_not_found", HttpStatus.NOT_FOUND, message = "no such reply")
+                room to turn
+            }!!
+        // TRACKING-PLAN 9-3-6: `none` is a rating taken back.
+        events.record(
+            identity.accountId,
+            "server_reply_rated",
+            mapOf(
+                "ai_request_id" to turn.aiRequestId,
+                "room_id" to roomId.toString(),
+                "character_id" to room.characterId.toString(),
+                "turn_id" to turn.turnId.toString(),
+                "rating" to (rating ?: "none"),
+                "model" to turn.model,
+                "prompt_version" to turn.promptVersion,
+            ),
+        )
+    }
 
     // 4-1-6 delete
 

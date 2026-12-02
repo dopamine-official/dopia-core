@@ -386,6 +386,32 @@ function ChatRoom({ roomId }: { roomId: string }) {
     setError(failure);
     void query.invalidateQueries({ queryKey: ["recent"] });
   }
+  /** Marks a reply good or bad; the same mark again takes it back. */
+  async function rate(message: Message, mark: "up" | "down") {
+    const rating = message.rating === mark ? null : mark;
+    const put = (value: Message["rating"]) =>
+      query.setQueryData<Room>(key, (room) =>
+        room
+          ? {
+              ...room,
+              messages: room.messages.map((item) =>
+                item.id === message.id ? { ...item, rating: value } : item,
+              ),
+            }
+          : room,
+      );
+    put(rating);
+    try {
+      await request(`/chats/${roomId}/messages/${message.id}/rating`, {
+        method: "PUT",
+        body: JSON.stringify({ rating }),
+      });
+    } catch (error) {
+      if (disposed.current) return;
+      put(message.rating);
+      setError(errorMessageKey(error));
+    }
+  }
   function addAction() {
     const input = textarea.current;
     if (!input) return;
@@ -564,11 +590,13 @@ function ChatRoom({ roomId }: { roomId: string }) {
                       ? { images: [] }
                       : { images: sceneImages, saved: true })}
                     onImageLoad={keepBottom}
-                    onRegenerate={
-                      message === lastReply && !generating
-                        ? () => void regenerate()
-                        : undefined
-                    }
+                    {...(message === lastReply && !generating
+                      ? {
+                          onRegenerate: () => void regenerate(),
+                          onRate: (mark: "up" | "down") =>
+                            void rate(message, mark),
+                        }
+                      : {})}
                   />
                 ))}
                 {pending && !hasPendingUser && (
@@ -748,6 +776,7 @@ function Bubble({
   saved,
   onImageLoad,
   onRegenerate,
+  onRate,
 }: {
   message: Message;
   /** The status window of the character's reply before this one, to mark what changed. */
@@ -759,6 +788,8 @@ function Bubble({
   onImageLoad?: () => void;
   /** Set on the reply that can be asked for again: the button sits on the time's line. */
   onRegenerate?: () => void;
+  /** Set on the same reply: the member marks it good or bad. */
+  onRate?: (mark: "up" | "down") => void;
 }) {
   const { t } = useSession();
   // Only the character writes a status window; a user's text is shown as typed.
@@ -796,16 +827,32 @@ function Bubble({
             minute: "2-digit",
           }).format(new Date(message.created_at))}
         </time>
-        {onRegenerate && (
-          <button
-            className="regenerate_button"
-            type="button"
-            aria-label={t("chat.regenerate")}
-            title={t("chat.regenerate")}
-            onClick={onRegenerate}
-          >
-            <Icon name="reset" />
-          </button>
+        {(onRate || onRegenerate) && (
+          <span className="reply_actions">
+            {onRate &&
+              (["up", "down"] as const).map((mark) => (
+                <button
+                  key={mark}
+                  type="button"
+                  aria-label={t(`chat.rate_${mark}`)}
+                  title={t(`chat.rate_${mark}`)}
+                  aria-pressed={message.rating === mark}
+                  onClick={() => onRate(mark)}
+                >
+                  <Icon name={`thumb_${mark}`} />
+                </button>
+              ))}
+            {onRegenerate && (
+              <button
+                type="button"
+                aria-label={t("chat.regenerate")}
+                title={t("chat.regenerate")}
+                onClick={onRegenerate}
+              >
+                <Icon name="reset" />
+              </button>
+            )}
+          </span>
         )}
       </div>
     </div>

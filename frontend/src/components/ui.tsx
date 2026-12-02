@@ -56,6 +56,8 @@ export function Icon({
     | "trash"
     | "chat"
     | "reset"
+    | "thumb_up"
+    | "thumb_down"
     | "globe"
     | "flag"
     | "more";
@@ -70,6 +72,10 @@ export function Icon({
     trash: "M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7",
     chat: "M21 11.5a8.5 8.5 0 0 1-8.5 8.5H3l2-5a8.5 8.5 0 1 1 16-3.5Z",
     reset: "M3 10a9 9 0 1 1 2 8M3 3v7h7",
+    thumb_up:
+      "M7 10v11M7 10l4-7a2.5 2.5 0 0 1 2.5 3L13 9h5.5a2 2 0 0 1 2 2.5l-1.6 7.9A2 2 0 0 1 17 21H3V10h4Z",
+    thumb_down:
+      "M17 14V3M17 14l-4 7a2.5 2.5 0 0 1-2.5-3L11 15H5.5a2 2 0 0 1-2-2.5l1.6-7.9A2 2 0 0 1 7 3h14v11h-4Z",
     globe: "M3 12h18M12 3c6 5 6 13 0 18M12 3c-6 5-6 13 0 18",
     flag: "M5 21V4h11l-2 4 2 4H5",
     more: "",

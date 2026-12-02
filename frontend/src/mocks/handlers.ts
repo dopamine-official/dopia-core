@@ -386,6 +386,23 @@ export const handlers = [
       });
     }),
   ),
+  http.put(
+    "/api/v1/chats/:room_id/messages/:message_id/rating",
+    guarded(async (req, params) => {
+      const { rating } = z
+        .object({ rating: z.enum(["up", "down"]).nullable() })
+        .parse(await req.json());
+      await run(req, (state) =>
+        engine.rate(
+          state,
+          String(params.room_id),
+          String(params.message_id),
+          rating,
+        ),
+      );
+      return new HttpResponse(null, { status: 204 });
+    }),
+  ),
   http.post(
     "/api/v1/chats/:room_id/regenerate",
     guarded(async (req, params) => {

@@ -508,6 +508,8 @@ export function settle(state: State, now = Date.now()) {
         userMessage.turn_status = "completed";
         reply.turn_status = "completed";
         reply.content = turn.response;
+        // A new reply starts unrated.
+        reply.rating = null;
         reply.created_at = new Date(turn.finishes_at).toISOString();
         room.updated_at = reply.created_at;
       } else {
@@ -624,6 +626,22 @@ export function startTurn(
     client_message_id: input.client_message_id,
   });
   return turn;
+}
+export function rate(
+  state: State,
+  roomId: string,
+  messageId: string,
+  rating: "up" | "down" | null,
+) {
+  chatter(state);
+  const reply = ownedRoom(state, roomId).messages.find(
+    (value) =>
+      value.id === messageId &&
+      value.role === "assistant" &&
+      value.turn_status === "completed",
+  );
+  if (!reply) throw new ApiError("message_not_found", 404);
+  reply.rating = rating;
 }
 /** The last reply again, as chat-server does it: the same turn generates once more. */
 export function regenerate(

@@ -34,6 +34,6 @@
     "detail": "Details (optional)",
     "submit": "Report",
     "done": "Your report was received.",
-    "already": "You already reported this character."
+    "limit": "You can't report any more today."
   }
 }

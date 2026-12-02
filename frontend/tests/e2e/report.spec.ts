@@ -1,6 +1,6 @@
 import { expect, signIn, test } from "./fixtures";
 
-test("a member reports the character of a chat room, once", async ({
+test("a member reports the character of a chat room, more than once", async ({
   page,
 }) => {
   await page.goto("/");
@@ -20,8 +20,9 @@ test("a member reports the character of a chat room, once", async ({
   await expect(dialog).toBeHidden();
   await expect(page.getByText("신고가 접수됐어요.")).toBeVisible();
 
+  // The same character can be reported again.
   await open.click();
   await dialog.getByRole("radio", { name: "기타" }).check();
   await submit.click();
-  await expect(dialog.getByRole("alert")).toHaveText("이미 신고한 캐릭터예요.");
+  await expect(dialog).toBeHidden();
 });

@@ -70,17 +70,19 @@ class CharacterReports(
         val stored =
             jdbc
                 .sql(
-                    "INSERT INTO character_reports (character_id, reporter_id, room_id, reason, detail) VALUES (:character, :reporter, " +
+                    "INSERT INTO character_reports (character_id, reporter_id, room_id, reason, detail) SELECT :character, :reporter, " +
                         // A room id is kept only when it is this member's room with this character.
                         "(SELECT id FROM chat_rooms WHERE id = :room AND owner_account_id = :reporter AND character_id = :character), " +
-                        ":reason, :detail) ON CONFLICT (character_id, reporter_id) DO NOTHING",
+                        ":reason, :detail WHERE (SELECT count(*) FROM character_reports " +
+                        "WHERE reporter_id = :reporter AND created_at > now() - interval '24 hours') < :max",
                 ).param("character", id)
                 .param("reporter", identity.accountId)
                 .param("room", room)
                 .param("reason", reason)
                 .param("detail", detail)
+                .param("max", DAILY_MAX)
                 .update()
-        if (stored == 0) throw ApiException("already_reported", HttpStatus.CONFLICT, message = "this member already reported the character")
+        if (stored == 0) throw ApiException("report_limit_reached", HttpStatus.TOO_MANY_REQUESTS, message = "too many reports in a day")
         events.record(identity.accountId, "server_character_reported", mapOf("character_id" to id.toString(), "reason" to reason))
         return ReportResponse(true)
     }
@@ -88,5 +90,8 @@ class CharacterReports(
     companion object {
         val REASONS = setOf("minor_sexual", "illegal_harmful", "rights_infringement", "other")
         const val DETAIL_MAX = 500
+
+        // Reports one member may make in 24 hours, over all characters.
+        const val DAILY_MAX = 10
     }
 }

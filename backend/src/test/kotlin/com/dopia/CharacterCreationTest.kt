@@ -926,7 +926,7 @@ class CharacterCreationTest(
     }
 
     @Test
-    fun `a member reports a character they can see, once`() {
+    fun `a member reports a character they can see, up to ten times a day`() {
         val creator = Browser().login()
         val id = creator.submitted()
         val visitor = Browser().login()
@@ -946,7 +946,6 @@ class CharacterCreationTest(
             ).get("room_id").asString()
         val first = report(id, """{"reason":"illegal_harmful","detail":" 사유 ","room_id":"$room"}""")
         assertEquals(200, first.statusCode(), first.body())
-        assertEquals(409 to "already_reported", code(report(id, """{"reason":"other"}""")))
         val stored =
             jdbc
                 .sql("SELECT reason || '|' || detail || '|' || room_id FROM character_reports WHERE character_id = :id")
@@ -989,6 +988,12 @@ class CharacterCreationTest(
                 .query(Int::class.java)
                 .single(),
         )
+        // The same character again is fine, until the day's ten are used up.
+        repeat(9) { assertEquals(200, report(id, """{"reason":"other"}""").statusCode()) }
+        assertEquals(429 to "report_limit_reached", code(report(id, """{"reason":"other"}""")))
+        // Yesterday's reports do not count.
+        jdbc.sql("UPDATE character_reports SET created_at = now() - interval '25 hours'").update()
+        assertEquals(200, report(id, """{"reason":"other"}""").statusCode())
     }
 
     @Test

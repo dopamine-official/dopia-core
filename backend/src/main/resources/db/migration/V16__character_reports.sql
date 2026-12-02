@@ -1,5 +1,5 @@
--- A member reports a character from its chat room. An operator reads the rows and acts by hand;
--- one member reports one character once.
+-- A member reports a character from its chat room. An operator reads the rows and acts by hand.
+-- The same character can be reported again; chat-server caps how many one member makes in a day.
 
 CREATE TABLE character_reports (
     id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -9,8 +9,9 @@ CREATE TABLE character_reports (
     room_id      uuid,
     reason       text NOT NULL CHECK (reason IN ('minor_sexual', 'illegal_harmful', 'rights_infringement', 'other')),
     detail       text NOT NULL DEFAULT '',
-    created_at   timestamptz NOT NULL DEFAULT now(),
-    CONSTRAINT character_reports_once UNIQUE (character_id, reporter_id)
+    created_at   timestamptz NOT NULL DEFAULT now()
 );
+
+CREATE INDEX character_reports_reporter ON character_reports (reporter_id, created_at);
 
 ALTER TABLE character_reports ENABLE ROW LEVEL SECURITY;

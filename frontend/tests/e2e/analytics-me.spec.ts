@@ -78,7 +78,7 @@ test("profile edit: photo checks, saves, failures and closing", async ({
   await photo(page).setInputFiles({
     name: "big.png",
     mimeType: "image/png",
-    buffer: Buffer.alloc(2 * 1024 * 1024 + 1),
+    buffer: Buffer.alloc(4 * 1024 * 1024 + 1),
   });
   await sent(analytics, "profile_photo_selected", { result: "too_large" });
 

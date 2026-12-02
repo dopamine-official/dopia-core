@@ -191,6 +191,6 @@ test("profile server validation and upload size errors have distinct guidance", 
   );
   await page.getByRole("button", { name: "저장", exact: true }).click();
   await expect(page.getByRole("dialog").getByRole("alert")).toContainText(
-    "2MB",
+    "4MB",
   );
 });

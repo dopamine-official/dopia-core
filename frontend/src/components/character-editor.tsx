@@ -51,7 +51,7 @@ type FieldKey = TextKey | "thumbnail" | "gender" | "age" | "is_adult";
 
 const ADULT_MIN_AGE = 20;
 const MAX_IMAGES = 100;
-const MAX_BYTES = 5 * 1024 * 1024;
+const MAX_BYTES = 4 * 1024 * 1024;
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const LIMITS = Object.fromEntries(
   TEXTS.map(([key, limit]) => [key, limit]),

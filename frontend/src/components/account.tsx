@@ -167,7 +167,7 @@ function EditProfile({ onClose }: { onClose: () => void }) {
       setError("account.me.photo_type_invalid");
       return;
     }
-    if (selected.size > 2 * 1024 * 1024) {
+    if (selected.size > 4 * 1024 * 1024) {
       checked("too_large");
       setError("account.me.photo_large");
       return;

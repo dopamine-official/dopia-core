@@ -121,10 +121,6 @@ test("two failed reads show server guidance and a manual retry recovers", async 
   page,
 }) => {
   await home(page);
-  await page.getByRole("link", { name: "미리보기 설정", exact: true }).click();
-  await expect(
-    page.getByRole("heading", { name: "미리보기 설정", exact: true }),
-  ).toBeVisible();
   // Every home read fails until the test releases the server. The dev server
   // runs React StrictMode, whose double mount cancels the first read, so the
   // automatic attempt count is 2 in production and 3 in development.
@@ -146,7 +142,6 @@ test("two failed reads show server guidance and a manual retry recovers", async 
   await page
     .getByRole("combobox", { name: "언어", exact: true })
     .selectOption("en-US");
-  await page.locator(".brand").click();
   await expect(page.locator("main").getByRole("alert")).toHaveText(
     "The server encountered a problem. Please try again shortly.",
   );

@@ -1,5 +1,5 @@
 import { type Page } from "@playwright/test";
-import { test, expect, signIn } from "./fixtures";
+import { test, expect, scenario as prepare, signIn } from "./fixtures";
 async function home(page: Page) {
   await page.goto("/");
   await expect(
@@ -23,13 +23,7 @@ async function send(page: Page, value: string) {
     .click();
 }
 async function scenario(page: Page, kind: string) {
-  await page.goto("/preview");
-  await page
-    .getByRole("combobox", { name: "다음 답변", exact: true })
-    .selectOption(kind);
-  await expect(
-    page.getByRole("status").filter({ hasText: "설정을 저장했어요." }),
-  ).toBeVisible();
+  await prepare(page, { response: kind });
 }
 
 test("three locales, preserved messages, no external requests", async ({
@@ -289,43 +283,17 @@ test("stream interruption recovers one reply by polling; reload during generatio
   ).toBeEnabled();
 });
 
-test("empty list, one-shot load failure, retry and preview reset", async ({
-  page,
-}) => {
+test("empty list, one-shot load failure and retry", async ({ page }) => {
   await home(page);
-  await page.goto("/preview");
-  await page
-    .getByRole("combobox", { name: "홈 목록", exact: true })
-    .selectOption("empty");
-  await expect(
-    page.getByRole("status").filter({ hasText: "설정을 저장했어요." }),
-  ).toBeVisible();
+  await prepare(page, { home: "empty" });
   await page.goto("/");
   await expect(page.getByText("지금은 공개된 캐릭터가 없어요.")).toBeVisible();
-  await page.goto("/preview");
-  await page
-    .getByRole("combobox", { name: "홈 목록", exact: true })
-    .selectOption("error");
-  await expect(
-    page.getByRole("status").filter({ hasText: "설정을 저장했어요." }),
-  ).toBeVisible();
+  await prepare(page, { home: "error" });
   await page.goto("/");
   await expect(
     page.getByRole("heading", { name: "오리지널", exact: true }),
   ).toBeVisible();
   await expect(page.locator("main").getByRole("alert")).toHaveCount(0);
-  await page.goto("/preview");
-  await page
-    .getByRole("button", { name: "테스트 데이터 초기화", exact: true })
-    .click();
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "테스트 데이터 초기화", exact: true })
-    .click();
-  await expect(page).toHaveURL("/");
-  await expect(
-    page.getByRole("button", { name: "로그인", exact: true }),
-  ).toBeVisible();
 });
 
 test("SAFE requires login and adult verification without sending a PATCH", async ({

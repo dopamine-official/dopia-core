@@ -1,5 +1,5 @@
 import { type Page } from "@playwright/test";
-import { expect, sent, settle, signIn, test } from "./fixtures";
+import { expect, scenario, sent, settle, signIn, test } from "./fixtures";
 
 // TRACKING-PLAN 5: chat room events.
 async function openChat(page: Page) {
@@ -79,13 +79,8 @@ test("a failed reply is recorded once with its code", async ({
   page,
   analytics,
 }) => {
-  await page.goto("/preview");
-  await page
-    .getByRole("combobox", { name: "다음 답변", exact: true })
-    .selectOption("fail");
-  await expect(
-    page.getByRole("status").filter({ hasText: "설정을 저장했어요." }),
-  ).toBeVisible();
+  await page.goto("/");
+  await scenario(page, { response: "fail" });
   const room = await openChat(page);
   await input(page).fill("실패할 메시지");
   await input(page).press("Enter");

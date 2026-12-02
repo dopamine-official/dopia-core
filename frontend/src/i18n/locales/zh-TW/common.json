@@ -16,8 +16,6 @@
   "action_failed": "操作失敗，請再試一次。",
   "storage_failed": "無法使用瀏覽器儲存空間，請檢查瀏覽器設定。",
   "skip": "跳至主要內容",
-  "preview": "本機預覽",
-  "preview_settings": "預覽設定",
   "language_changed": "已變更語言。",
   "offline": "目前離線，連線後請再試一次。",
   "network_error": "無法連線至伺服器，請檢查網路連線後再試一次。",

@@ -253,6 +253,26 @@ class CharacterCreationTest(
     }
 
     @Test
+    fun `a profile photo is stored as a small square webp`() {
+        val member = Browser().login()
+        val saved = member.multipart("PATCH", "/account/me", emptyMap(), mapOf("photo" to picture(1000, 600)))
+        assertEquals(200, saved.statusCode(), saved.body())
+        val url = json(saved).get("photo_url").asString()
+        assertTrue(url.endsWith(".webp"), url)
+        val file =
+            java.nio.file.Path
+                .of(properties.storage.localDir, url.removePrefix("${properties.storage.publicBaseUrl}/"))
+        val stored =
+            com.sksamuel.scrimage.ImmutableImage
+                .loader()
+                .fromBytes(
+                    java.nio.file.Files
+                        .readAllBytes(file),
+                )
+        assertEquals(512 to 512, stored.width to stored.height)
+    }
+
+    @Test
     fun `a thumbnail is checked, converted and replaced`() {
         val member = Browser().login()
         // CH-BE-14

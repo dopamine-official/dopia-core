@@ -81,6 +81,8 @@ data class AppProperties(
 
     data class Home(
         val cacheTtl: Duration = Duration.ofSeconds(60),
+        /** Cards a section shows at most; the rest wait for paging or recommendations. */
+        val sectionMaxCards: Int = 20,
     )
 
     data class OAuth(

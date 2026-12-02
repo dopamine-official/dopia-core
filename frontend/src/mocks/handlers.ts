@@ -197,7 +197,11 @@ export const handlers = [
       const { provider } = z
         .object({ provider: z.enum(["google"]) })
         .parse(await req.json());
-      return json(await run(req, (state) => engine.login(state, provider)));
+      return json(
+        await run(req, (state) =>
+          engine.login(state, provider, req.headers.get("X-Locale") ?? ""),
+        ),
+      );
     }),
   ),
   http.post(

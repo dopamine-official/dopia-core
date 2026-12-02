@@ -30,6 +30,7 @@ class AuthController(
     fun start(
         @PathVariable provider: String,
         @RequestParam("return_to", required = false) returnToParam: String?,
+        @RequestParam(required = false) locale: String?,
         request: HttpServletRequest,
         response: HttpServletResponse,
     ): ResponseEntity<Void> {
@@ -41,7 +42,7 @@ class AuthController(
             log.warn("google login requested but not configured")
             return redirect(HttpStatus.FOUND, oauth.loginModalUrl(returnTo, failed = true))
         }
-        val state = oauth.newState(returnTo, current?.id)
+        val state = oauth.newState(returnTo, current?.id, locale)
         cookies.setLoginState(response, oauth.sign(state))
         return redirect(HttpStatus.FOUND, oauth.authorizeUrl(state.state))
     }
@@ -80,7 +81,7 @@ class AuthController(
             if (code.isNullOrBlank()) throw LoginFailed("code missing")
             val profile = oauth.exchange(code)
             stage = "transaction_failed"
-            accounts.completeLogin(profile, saved.guestAccountId, response)
+            accounts.completeLogin(profile, saved.guestAccountId, response, saved.locale)
         } catch (failure: Exception) {
             log.warn("{} login failed: {}", provider, failure.message)
             visitor(saved.guestAccountId)?.let { loginFailed(it, provider, stage) }

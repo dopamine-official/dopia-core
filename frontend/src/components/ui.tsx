@@ -258,7 +258,7 @@ function LoginOptions({
   page: LoginPage | null;
   send: (event: string, properties: EventProperties) => void;
 }) {
-  const { t, changeAccount } = useSession();
+  const { t, locale, changeAccount } = useSession();
   const { returnTo, trigger } = login;
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState(login.error);
@@ -284,7 +284,7 @@ function LoginOptions({
       saveLoginStart(provider, trigger, page);
       // The server starts the provider flow and returns here by redirect.
       window.location.assign(
-        `/api/v1/account/auth/${provider}/start?return_to=${encodeURIComponent(returnTo)}`,
+        `/api/v1/account/auth/${provider}/start?return_to=${encodeURIComponent(returnTo)}&locale=${locale}`,
       );
       return;
     }

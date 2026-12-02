@@ -24,6 +24,7 @@ import java.time.LocalDate
 import java.time.Period
 import java.time.format.DateTimeParseException
 import java.util.UUID
+import kotlin.random.Random
 
 data class AccountView(
     val accountId: UUID,
@@ -389,6 +390,7 @@ class AccountService(
         profile: ProviderProfile,
         guestAccountId: UUID?,
         response: HttpServletResponse,
+        locale: String? = null,
     ): UUID {
         val token = Tokens.random()
         var isNewMember = false
@@ -405,7 +407,7 @@ class AccountService(
                 val memberId =
                     existing?.id ?: run {
                         isNewMember = true
-                        val id = accounts.insertMember(uniqueNickname(profile.name ?: DEFAULT_NAME), profile.email)
+                        val id = accounts.insertMember(newNickname(locale), profile.email)
                         accounts.upsertIdentity(profile.provider, profile.subject, id)
                         id
                     }
@@ -471,10 +473,21 @@ class AccountService(
         return consentPerson(accountId) + verification
     }
 
-    private fun uniqueNickname(base: String): String {
-        var candidate = base.filterNot { it.isISOControl() }.trim().ifEmpty { "Explorer" }
-        while (accounts.nicknameTaken(candidate, null)) candidate += " ✦"
-        return candidate
+    /**
+     * Every new member starts as "user" in the language they signed up in and eight random
+     * digits; the provider's name is not used.
+     */
+    private fun newNickname(locale: String?): String {
+        val prefix =
+            when (locale?.substringBefore('-')) {
+                "ko" -> "유저"
+                "zh" -> "使用者"
+                else -> "User"
+            }
+        while (true) {
+            val candidate = prefix + Random.nextInt(10_000_000, 100_000_000)
+            if (!accounts.nicknameTaken(candidate, null)) return candidate
+        }
     }
 
     @Scheduled(initialDelayString = "PT1M", fixedDelayString = "PT1H")
@@ -484,7 +497,6 @@ class AccountService(
 
     companion object {
         const val BIRTH_DATE_ONLY = "birth_date_only"
-        const val DEFAULT_NAME = "Google Explorer"
         val GENDERS = setOf("male", "female")
         val EARLIEST_BIRTH_DATE: LocalDate = LocalDate.of(1900, 1, 1)
     }

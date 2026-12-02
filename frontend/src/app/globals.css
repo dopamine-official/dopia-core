@@ -529,7 +529,7 @@ p {
 }
 /* Beside the sidebar, and centred in the room left once that is wider than the content. */
 .home_main {
-  --gutter: clamp(40px, 12vw, 200px);
+  --gutter: clamp(40px, (100vw - 1000px) * 0.4, 200px);
   max-width: 800px;
   margin: 0 var(--gutter) 0
     calc(

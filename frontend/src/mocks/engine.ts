@@ -497,6 +497,19 @@ export function settle(state: State, now = Date.now()) {
         turn.status = "failed";
         userMessage.turn_status = "failed";
         userMessage.error_code = "mock_response_failed";
+      } else if (
+        room.messages.some((value) => value.id === turn.assistant_message_id)
+      ) {
+        // A regeneration: the reply is replaced where it stands.
+        const reply = room.messages.find(
+          (value) => value.id === turn.assistant_message_id,
+        )!;
+        turn.status = "completed";
+        userMessage.turn_status = "completed";
+        reply.turn_status = "completed";
+        reply.content = turn.response;
+        reply.created_at = new Date(turn.finishes_at).toISOString();
+        room.updated_at = reply.created_at;
       } else {
         turn.status = "completed";
         userMessage.turn_status = "completed";
@@ -610,6 +623,36 @@ export function startTurn(
     room_id: roomId,
     client_message_id: input.client_message_id,
   });
+  return turn;
+}
+/** The last reply again, as chat-server does it: the same turn generates once more. */
+export function regenerate(
+  state: State,
+  roomId: string,
+  locale: Locale,
+  now = Date.now(),
+): Turn {
+  chatter(state);
+  const room = ownedRoom(state, roomId);
+  if (room.turns.some((turn) => turn.status === "generating"))
+    throw new ApiError("generation_in_progress", 409);
+  const turn = room.turns.findLast((value) => value.status === "completed");
+  if (!turn) throw new ApiError("nothing_to_regenerate", 409);
+  const replies = lookup(state, room.character_id)!.texts[locale].replies;
+  // The next prepared reply, so the new one reads differently.
+  turn.response =
+    replies[(replies.indexOf(turn.response) + 1) % replies.length];
+  turn.started_at = now;
+  turn.finishes_at = now + 2200;
+  turn.status = "generating";
+  // Prepared failures are for sends; a regeneration always completes here.
+  turn.behavior = "normal";
+  for (const message of room.messages)
+    if (
+      message.id === turn.user_message_id ||
+      message.id === turn.assistant_message_id
+    )
+      message.turn_status = "generating";
   return turn;
 }
 

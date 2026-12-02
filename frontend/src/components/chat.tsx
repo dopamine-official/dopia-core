@@ -77,6 +77,8 @@ function ChatRoom({ roomId }: { roomId: string }) {
   // The model refused and the reply is being asked for again; told only on a live stream.
   const [regenerating, setRegenerating] = useState(false);
   const [error, setError] = useState("");
+  // The last reply is being generated again at this member's request; it is hidden meanwhile.
+  const [redoing, setRedoing] = useState(false);
   const [reporting, setReporting] = useState(false);
   const [atBottom, setAtBottom] = useState(true);
   const pendingRef = useRef<Pending | null>(saved.pending);
@@ -222,6 +224,7 @@ function ChatRoom({ roomId }: { roomId: string }) {
       !content ||
       content.length > 4000 ||
       sending.current ||
+      redoing ||
       result.data?.generating ||
       !result.data
     )
@@ -330,6 +333,59 @@ function ChatRoom({ roomId }: { roomId: string }) {
       }
     }
   }
+  /** Asks for the last reply again; the reply it replaces stays if this fails. */
+  async function regenerate() {
+    if (sending.current || redoing || !result.data || result.data.generating)
+      return;
+    track("reply_regenerate_clicked", "chat_room", {
+      room_id: roomId,
+      character_id: result.data.character.id,
+    });
+    const room = ["room", account.account_id, roomId];
+    // Also holds off a send and a second click until this one settles.
+    sending.current = true;
+    setRedoing(true);
+    setPartial("");
+    setError("");
+    follow.current = true;
+    const abort = new AbortController();
+    controller.current = abort;
+    let failure = "";
+    try {
+      const response = await request(`/chats/${roomId}/regenerate`, {
+        method: "POST",
+        signal: abort.signal,
+      });
+      await readStream(response, (event) => {
+        if (disposed.current) return;
+        if (event.event === "retrying") setRegenerating(true);
+        else if (event.event === "token") {
+          setRegenerating(false);
+          setPartial((value) => value + event.data.text);
+        } else if (event.event === "completed") setPartial(event.data.content);
+        else if (event.event === "failed") failure = "chat.regenerate_failed";
+      });
+    } catch (error) {
+      if (disposed.current || abort.signal.aborted) return;
+      failure =
+        error instanceof ApiError && error.code === "generation_in_progress"
+          ? "chat.generation_in_progress"
+          : "chat.regenerate_failed";
+    }
+    if (disposed.current) return;
+    // The room is read before the reply is shown again, so the old one never flashes back.
+    await query.invalidateQueries({ queryKey: room });
+    if (disposed.current) return;
+    // Only the stream was lost: the reply is still being written and the room is polled for it.
+    if (query.getQueryData<{ generating: boolean }>(key)?.generating)
+      failure = "";
+    sending.current = false;
+    setRedoing(false);
+    setRegenerating(false);
+    setPartial("");
+    setError(failure);
+    void query.invalidateQueries({ queryKey: ["recent"] });
+  }
   function addAction() {
     const input = textarea.current;
     if (!input) return;
@@ -356,10 +412,24 @@ function ChatRoom({ roomId }: { roomId: string }) {
     sessionStorage.removeItem(pendingKey);
     router.replace("/");
   }
-  const savedMessages =
+  const shown =
     result.data?.messages.filter(
       (message) => message.turn_status !== "failed",
     ) ?? [];
+  // Only a reply that ends the conversation can be asked for again, not the room's first message.
+  const lastReply =
+    shown.at(-1)?.role === "assistant" &&
+    shown.at(-1)?.client_message_id != null
+      ? shown.at(-1)!
+      : null;
+  // A reply being generated again (here or in another tab) is hidden until the new one is in.
+  const savedMessages = shown.filter(
+    (message) =>
+      !(
+        message === lastReply &&
+        (redoing || message.turn_status === "generating")
+      ),
+  );
   // Each message's view of the character's last status window before it.
   const previousStatuses: (string | null)[] = [];
   let lastStatus: string | null = null;
@@ -376,7 +446,7 @@ function ChatRoom({ roomId }: { roomId: string }) {
       message.client_message_id === pending?.client_message_id &&
       message.role === "assistant",
   );
-  const generating = !!pending || !!result.data?.generating;
+  const generating = !!pending || redoing || !!result.data?.generating;
   const sceneImages = result.data?.character.images ?? [];
   const streamingParts = splitSceneImages(
     holdBackSceneImage(visibleWhileStreaming(partial)),
@@ -494,6 +564,11 @@ function ChatRoom({ roomId }: { roomId: string }) {
                       ? { images: [] }
                       : { images: sceneImages, saved: true })}
                     onImageLoad={keepBottom}
+                    onRegenerate={
+                      message === lastReply && !generating
+                        ? () => void regenerate()
+                        : undefined
+                    }
                   />
                 ))}
                 {pending && !hasPendingUser && (
@@ -672,6 +747,7 @@ function Bubble({
   images,
   saved,
   onImageLoad,
+  onRegenerate,
 }: {
   message: Message;
   /** The status window of the character's reply before this one, to mark what changed. */
@@ -681,6 +757,8 @@ function Bubble({
   /** Read from the room, so its picture addresses are the server's (lib/scene-images.ts). */
   saved?: boolean;
   onImageLoad?: () => void;
+  /** Set on the reply that can be asked for again: the button sits on the time's line. */
+  onRegenerate?: () => void;
 }) {
   const { t } = useSession();
   // Only the character writes a status window; a user's text is shown as typed.
@@ -711,12 +789,25 @@ function Bubble({
           {markStatusChanges(previousStatus, status)}
         </p>
       )}
-      <time dateTime={message.created_at}>
-        {new Intl.DateTimeFormat(locale, {
-          hour: "numeric",
-          minute: "2-digit",
-        }).format(new Date(message.created_at))}
-      </time>
+      <div className="message_meta">
+        <time dateTime={message.created_at}>
+          {new Intl.DateTimeFormat(locale, {
+            hour: "numeric",
+            minute: "2-digit",
+          }).format(new Date(message.created_at))}
+        </time>
+        {onRegenerate && (
+          <button
+            className="regenerate_button"
+            type="button"
+            aria-label={t("chat.regenerate")}
+            title={t("chat.regenerate")}
+            onClick={onRegenerate}
+          >
+            <Icon name="reset" />
+          </button>
+        )}
+      </div>
     </div>
   );
 }

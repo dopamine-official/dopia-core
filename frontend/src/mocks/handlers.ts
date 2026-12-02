@@ -386,6 +386,25 @@ export const handlers = [
       });
     }),
   ),
+  http.post(
+    "/api/v1/chats/:room_id/regenerate",
+    guarded(async (req, params) => {
+      const roomId = String(params.room_id);
+      const turn = await run(req, (state) =>
+        engine.regenerate(
+          state,
+          roomId,
+          resolveLocale(req.headers.get("X-Locale")),
+        ),
+      );
+      return new HttpResponse(turnStream(turn, roomId), {
+        headers: {
+          "Content-Type": "text/event-stream",
+          "Cache-Control": "no-store",
+        },
+      });
+    }),
+  ),
   http.get(
     "/api/v1/mock/scenario",
     guarded(async (req) => json(await run(req, (state) => state.scenario))),

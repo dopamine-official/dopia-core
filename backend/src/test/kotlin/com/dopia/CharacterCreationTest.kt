@@ -926,6 +926,77 @@ class CharacterCreationTest(
     }
 
     @Test
+    fun `a member reports a character they can see, up to ten times a day`() {
+        val creator = Browser().login()
+        val id = creator.submitted()
+        val visitor = Browser().login()
+
+        fun report(
+            target: String,
+            body: String,
+        ) = visitor.send("POST", "/characters/$target/reports", body.toByteArray(), "application/json")
+        // Under review only its creator sees it, so there is nothing for a visitor to report.
+        assertEquals(404, report(id, """{"reason":"other"}""").statusCode())
+        approve(id)
+        assertEquals(mapOf("reason" to "invalid_value"), errors(report(id, """{"reason":"boring"}""")))
+        assertEquals(mapOf("detail" to "too_long"), errors(report(id, """{"reason":"other","detail":"${"가".repeat(501)}"}""")))
+        val room =
+            json(
+                visitor.send("POST", "/chats/open", """{"character_id":"$id"}""".toByteArray(), "application/json"),
+            ).get("room_id").asString()
+        val first = report(id, """{"reason":"illegal_harmful","detail":" 사유 ","room_id":"$room"}""")
+        assertEquals(200, first.statusCode(), first.body())
+        val stored =
+            jdbc
+                .sql("SELECT reason || '|' || detail || '|' || room_id FROM character_reports WHERE character_id = :id")
+                .param("id", UUID.fromString(id))
+                .query(String::class.java)
+                .single()
+        assertEquals("illegal_harmful|사유|$room", stored)
+        // Once the character turns adult, only a member who already has a room with it can report it.
+        val late = Browser().login()
+        val lateRoom =
+            json(late.send("POST", "/chats/open", """{"character_id":"$id"}""".toByteArray(), "application/json")).get("room_id").asString()
+        jdbc.sql("UPDATE characters SET is_adult = true WHERE id = :id").param("id", UUID.fromString(id)).update()
+        assertEquals(
+            200,
+            late
+                .send("POST", "/characters/$id/reports", """{"reason":"other","room_id":"$lateRoom"}""".toByteArray(), "application/json")
+                .statusCode(),
+        )
+        assertEquals(
+            404,
+            Browser()
+                .login()
+                .send(
+                    "POST",
+                    "/characters/$id/reports",
+                    """{"reason":"other"}""".toByteArray(),
+                    "application/json",
+                ).statusCode(),
+        )
+        jdbc.sql("UPDATE characters SET is_adult = false WHERE id = :id").param("id", UUID.fromString(id)).update()
+        // A room that is not the reporter's is not kept.
+        val other = Browser().login()
+        other.send("POST", "/characters/$id/reports", """{"reason":"other","room_id":"$room"}""".toByteArray(), "application/json")
+        assertEquals(
+            1,
+            jdbc
+                .sql(
+                    "SELECT count(*) FROM character_reports WHERE character_id = :id AND room_id IS NULL",
+                ).param("id", UUID.fromString(id))
+                .query(Int::class.java)
+                .single(),
+        )
+        // The same character again is fine, until the day's ten are used up.
+        repeat(9) { assertEquals(200, report(id, """{"reason":"other"}""").statusCode()) }
+        assertEquals(429 to "report_limit_reached", code(report(id, """{"reason":"other"}""")))
+        // Yesterday's reports do not count.
+        jdbc.sql("UPDATE character_reports SET created_at = now() - interval '25 hours'").update()
+        assertEquals(200, report(id, """{"reason":"other"}""").statusCode())
+    }
+
+    @Test
     fun `every table is closed to roles other than this server`() {
         // A migration that adds a table must turn row level security on for it (V13).
         val open =

@@ -22,6 +22,7 @@ import { Screen } from "./page";
 import { useMembersOnly, useSession } from "./providers";
 import { ErrorState, Icon, Loading, ProfileMenu } from "./ui";
 import { type RecentChat } from "./recent-chats";
+import { ReportModal } from "./report";
 import { Sidebar, useSidebar } from "./sidebar";
 
 type Pending = { client_message_id: string; content: string };
@@ -78,6 +79,7 @@ function ChatRoom({ roomId }: { roomId: string }) {
   const [error, setError] = useState("");
   // The last reply is being generated again at this member's request; it is hidden meanwhile.
   const [redoing, setRedoing] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const [atBottom, setAtBottom] = useState(true);
   const pendingRef = useRef<Pending | null>(saved.pending);
   const draftRef = useRef(saved.draft);
@@ -477,9 +479,27 @@ function ChatRoom({ roomId }: { roomId: string }) {
           )}
         </div>
         <div className="header_actions">
+          {result.data && (
+            <button
+              className="icon_button"
+              aria-label={t("chat.report.open")}
+              title={t("chat.report.open")}
+              onClick={() => setReporting(true)}
+            >
+              <Icon name="flag" />
+            </button>
+          )}
           <ProfileMenu />
         </div>
       </header>
+      {reporting && result.data && (
+        <ReportModal
+          characterId={result.data.character.id}
+          characterName={result.data.character.name}
+          roomId={roomId}
+          onClose={() => setReporting(false)}
+        />
+      )}
       <Sidebar
         state={sidebar}
         currentId={roomId}

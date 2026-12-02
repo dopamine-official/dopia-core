@@ -22,5 +22,20 @@
   "generation_in_progress": "이미 답변을 작성 중이에요. 완료된 뒤 다시 보내 주세요.",
   "message_conflict": "전송 정보가 기존 메시지와 달라요. 복구된 내용을 확인하고 다시 보내 주세요.",
   "more": "{name} 대화 설정",
-  "menu_delete": "삭제"
+  "menu_delete": "삭제",
+  "report": {
+    "open": "신고",
+    "title": "캐릭터 신고",
+    "reason": "신고 사유",
+    "reasons": {
+      "minor_sexual": "미성년자의 성적 묘사",
+      "illegal_harmful": "불법이거나 유해한 콘텐츠",
+      "rights_infringement": "저작권, 초상권 침해",
+      "other": "기타"
+    },
+    "detail": "내용 (선택)",
+    "submit": "신고",
+    "done": "신고가 접수됐어요.",
+    "limit": "오늘은 더 신고할 수 없어요."
+  }
 }

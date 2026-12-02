@@ -16,6 +16,7 @@ const messages: Record<string, string> = {
   provider_rejected: "chat.rejected",
   room_not_found: "chat.not_found",
   character_not_found: "character.not_found",
+  report_limit_reached: "chat.report.limit",
 };
 
 export function errorMessageKey(

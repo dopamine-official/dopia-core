@@ -615,6 +615,8 @@ class CharacterCreationTest(
         val id = creator.submitted()
         val uuid = UUID.fromString(id)
         val creatorId = UUID.fromString(creator.memberId)
+        val image = creator.multipart("POST", "/characters/$id/images", mapOf("name" to "smile"), mapOf("file" to picture(8, 8)))
+        assertTrue(image.statusCode() in 200..201, image.body())
 
         // CH-BE-08: a draft does not exist for chat; under review only the creator opens a room.
         val draft = json(creator.save(mapOf("name" to "초안"))).get("id").asString()
@@ -636,6 +638,8 @@ class CharacterCreationTest(
         val card = assertNotNull(homeCard())
         assertEquals(creator.memberId, card.get("creator_id").asString())
         assertEquals(json(creator.send("GET", "/account/me")).get("nickname").asString(), card.get("creator_name").asString())
+        // The card says how many situation images the character has.
+        assertEquals(1, card.get("image_count").asInt())
         assertNotNull(
             jdbc
                 .sql("SELECT approved_at FROM characters WHERE id = :id")

@@ -45,6 +45,7 @@ export const homeSchema = z.object({
         characterSchema.extend({
           tagline: z.string(),
           creator_name: z.string(),
+          image_count: z.number(),
         }),
       ),
     }),

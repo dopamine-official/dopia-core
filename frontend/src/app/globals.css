@@ -628,9 +628,21 @@ p {
 .card_link:focus-visible .card_open {
   opacity: 1;
 }
+.card_title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 14px 0 9px;
+}
+.image_count {
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-size: 15px;
+  color: #d6d2cc;
+}
 .character_card h2 {
   font-size: 20px;
-  margin: 14px 0 9px;
+  min-width: 0;
   letter-spacing: -0.6px;
   overflow: hidden;
   white-space: nowrap;

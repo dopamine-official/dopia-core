@@ -246,7 +246,19 @@ function HomeScreen() {
                               ↗
                             </span>
                           </div>
-                          <h2>{character.name}</h2>
+                          <div className="card_title">
+                            <h2>{character.name}</h2>
+                            {character.image_count > 0 && (
+                              <span
+                                className="image_count"
+                                aria-label={t("character.image_count", {
+                                  count: character.image_count,
+                                })}
+                              >
+                                (🖼️ : {character.image_count})
+                              </span>
+                            )}
+                          </div>
                           <p>{character.tagline}</p>
                           <span className="creator">
                             @{character.creator_name}

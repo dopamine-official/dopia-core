@@ -232,12 +232,28 @@ class ChatService(
         messageId: UUID,
         rating: String?,
     ) {
-        tx.execute {
-            ownedRoom(identity, roomId)
-            if (!repository.rateReply(roomId, messageId, rating)) {
-                throw ApiException("message_not_found", HttpStatus.NOT_FOUND, message = "no such reply")
-            }
-        }
+        val (room, turn) =
+            tx.execute {
+                val room = ownedRoom(identity, roomId)
+                val turn =
+                    repository.rateReply(roomId, messageId, rating)
+                        ?: throw ApiException("message_not_found", HttpStatus.NOT_FOUND, message = "no such reply")
+                room to turn
+            }!!
+        // TRACKING-PLAN 9-3-6: `none` is a rating taken back.
+        events.record(
+            identity.accountId,
+            "server_reply_rated",
+            mapOf(
+                "ai_request_id" to turn.aiRequestId,
+                "room_id" to roomId.toString(),
+                "character_id" to room.characterId.toString(),
+                "turn_id" to turn.turnId.toString(),
+                "rating" to (rating ?: "none"),
+                "model" to turn.model,
+                "prompt_version" to turn.promptVersion,
+            ),
+        )
     }
 
     // 4-1-6 delete

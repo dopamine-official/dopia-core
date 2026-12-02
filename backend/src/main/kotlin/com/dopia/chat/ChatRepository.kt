@@ -346,19 +346,31 @@ class ChatRepository(
             .update()
     }
 
-    /** False when the message is not a finished reply of this room. */
+    /** The turn whose reply was rated, for `server_reply_rated`. */
+    data class RatedTurn(
+        val turnId: UUID,
+        val aiRequestId: String,
+        val model: String?,
+        val promptVersion: String?,
+    )
+
+    /** Null when the message is not a finished reply of this room. */
     fun rateReply(
         roomId: UUID,
         messageId: UUID,
         rating: String?,
-    ): Boolean =
+    ): RatedTurn? =
         jdbc
             .sql(
-                "UPDATE chat_turns SET rating = :rating WHERE room_id = :room AND assistant_message_id = :message AND status = 'completed'",
+                "UPDATE chat_turns SET rating = :rating WHERE room_id = :room AND assistant_message_id = :message " +
+                    "AND status = 'completed' RETURNING id, ai_request_id, model, prompt_version",
             ).param("rating", rating)
             .param("room", roomId)
             .param("message", messageId)
-            .update() == 1
+            .query { rs, _ ->
+                RatedTurn(rs.uuid("id")!!, rs.getString("ai_request_id"), rs.getString("model"), rs.getString("prompt_version"))
+            }.optional()
+            .orElse(null)
 
     fun lockTurn(id: UUID): TurnRow? =
         jdbc

@@ -507,6 +507,18 @@ class ChatFlowTest(
         )
         assertEquals(204, rate(reply, """{"rating":null}"""))
         assertTrue(rating().isNull)
+        // Each saved rating is an event that names the reply's AI request (TRACKING-PLAN 9-3-6).
+        val rated = browser.json("GET", "/mock/events").filter { it.get("name").asString() == "server_reply_rated" }
+        assertEquals(listOf("none", "down"), rated.map { it.get("properties").get("rating").asString() })
+        assertEquals(setOf(second), rated.map { it.get("properties").get("ai_request_id").asString() }.toSet())
+        assertEquals(
+            "stub",
+            rated
+                .first()
+                .get("properties")
+                .get("model")
+                .asString(),
+        )
         // A new reply starts unrated; the one it replaced keeps its rating.
         assertEquals(204, rate(reply, """{"rating":"up"}"""))
         assertTrue(browser.call("POST", "/chats/$room/regenerate").body().contains("event:completed"))

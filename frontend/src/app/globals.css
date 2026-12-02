@@ -628,9 +628,26 @@ p {
 .card_link:focus-visible .card_open {
   opacity: 1;
 }
+.card_title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 14px 0 9px;
+}
+.image_count {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  font-size: 13px;
+  color: #99948e;
+}
+.image_count svg {
+  width: 15px;
+  height: 15px;
+}
 .character_card h2 {
   font-size: 20px;
-  margin: 14px 0 9px;
+  min-width: 0;
   letter-spacing: -0.6px;
   overflow: hidden;
   white-space: nowrap;

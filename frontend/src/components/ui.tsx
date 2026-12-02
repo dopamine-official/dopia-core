@@ -57,6 +57,7 @@ export function Icon({
     | "chat"
     | "reset"
     | "globe"
+    | "image"
     | "more";
 }) {
   const paths = {
@@ -70,6 +71,8 @@ export function Icon({
     chat: "M21 11.5a8.5 8.5 0 0 1-8.5 8.5H3l2-5a8.5 8.5 0 1 1 16-3.5Z",
     reset: "M3 10a9 9 0 1 1 2 8M3 3v7h7",
     globe: "M3 12h18M12 3c6 5 6 13 0 18M12 3c-6 5-6 13 0 18",
+    image:
+      "M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm-2 13 5-5 4 4 3-3 6 6M8.5 9.5h.01",
     more: "",
   };
   return (

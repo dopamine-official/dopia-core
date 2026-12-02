@@ -259,6 +259,16 @@ class CharacterRepository(
                 .associateBy { it.id }
         }
 
+    /** How many situation images others see of each character: the public copies while a change waits. */
+    fun publicImageCounts(): Map<UUID, Int> =
+        jdbc
+            .sql(
+                "SELECT i.character_id, count(*) FROM character_images i JOIN characters c ON c.id = i.character_id " +
+                    "WHERE i.public_copy = c.has_image_revision GROUP BY i.character_id",
+            ).query { rs, _ -> rs.getObject(1, UUID::class.java) to rs.getInt(2) }
+            .list()
+            .toMap()
+
     /** Live, approved characters that may appear on the home page. */
     fun visibleCharacters(): List<CharacterRow> =
         jdbc.sql("SELECT $columns FROM characters WHERE deleted_at IS NULL AND status = 'approved'").query(character).list()

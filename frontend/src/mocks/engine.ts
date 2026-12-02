@@ -391,6 +391,7 @@ export function home(state: State, locale: Locale) {
           ...characterInfo(value, locale),
           tagline: value.texts[locale].tagline,
           creator_name: value.creator_name,
+          image_count: value.images?.length ?? 0,
         })),
       },
     ],

@@ -262,6 +262,13 @@ class AccountService(
         if (nickname == null && photo == null) throw ApiException.invalidInput()
         val cleaned = nickname?.filterNot { it.isISOControl() }?.trim()
         if (cleaned != null && cleaned.isEmpty()) throw ApiException.invalidInput(FieldError("nickname", "required"))
+        if (cleaned != null) {
+            // Counted in characters, not UTF-16 units, so a rare Chinese character is still one.
+            val length = cleaned.codePointCount(0, cleaned.length)
+            if (length < NICKNAME_MIN) throw ApiException.invalidInput(FieldError("nickname", "too_short"))
+            if (length > NICKNAME_MAX) throw ApiException.invalidInput(FieldError("nickname", "too_long"))
+            if (!NICKNAME.matches(cleaned)) throw ApiException.invalidInput(FieldError("nickname", "invalid_character"))
+        }
         if (cleaned != null && accounts.nicknameTaken(cleaned, identity.accountId)) {
             throw ApiException("nickname_taken", HttpStatus.CONFLICT, listOf(FieldError("nickname", "taken")), "nickname already in use")
         }
@@ -497,6 +504,11 @@ class AccountService(
 
     companion object {
         const val BIRTH_DATE_ONLY = "birth_date_only"
+        const val NICKNAME_MIN = 2
+        const val NICKNAME_MAX = 16
+
+        /** Letters of any language, digits, spaces and `_` `-` `.`; no emoji or other symbols. */
+        val NICKNAME = Regex("""[\p{L}\p{M}\p{N} _.-]+""")
         val GENDERS = setOf("male", "female")
         val EARLIEST_BIRTH_DATE: LocalDate = LocalDate.of(1900, 1, 1)
     }

@@ -25,7 +25,7 @@
     "withdraw_notice": "이 계정의 프로필과 대화를 삭제해요.",
     "withdraw_title": "계정을 삭제할까요?",
     "withdraw_body": "이 브라우저에 저장된 계정과 대화가 삭제됩니다. 되돌릴 수 없어요.",
-    "nickname_invalid": "닉네임 입력 조건을 확인해 주세요."
+    "nickname_invalid": "닉네임은 2~16자의 글자, 숫자, 띄어쓰기, _ - . 만 쓸 수 있어요."
   },
   "menu": {
     "name": "내 메뉴",

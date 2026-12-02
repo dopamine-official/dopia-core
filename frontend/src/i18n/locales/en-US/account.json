@@ -25,7 +25,7 @@
     "withdraw_notice": "Delete this account’s profile and conversations.",
     "withdraw_title": "Delete your account?",
     "withdraw_body": "This account and its conversations in this browser will be deleted. This cannot be undone.",
-    "nickname_invalid": "Check that your nickname meets the input requirements."
+    "nickname_invalid": "Use 2 to 16 letters, numbers, spaces, or _ - . for your nickname."
   },
   "menu": {
     "name": "My menu",

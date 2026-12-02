@@ -309,6 +309,16 @@ export function updateProfile(
       throw new ApiError("invalid_input", 422, [
         { field: "nickname", reason: "required" },
       ]);
+    // As chat-server: 2 to 16 characters of letters, digits, spaces and _ - .
+    const length = [...nickname].length;
+    if (
+      length < 2 ||
+      length > 16 ||
+      !/^[\p{L}\p{M}\p{N} _.-]+$/u.test(nickname)
+    )
+      throw new ApiError("invalid_input", 422, [
+        { field: "nickname", reason: "invalid_character" },
+      ]);
     if (
       state.accounts.some(
         (other) =>

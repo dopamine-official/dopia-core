@@ -341,6 +341,16 @@ export const handlers = [
       ),
     ),
   ),
+  http.post(
+    "/api/v1/characters/:character_id/reports",
+    guarded(async (req, params) =>
+      json(
+        await run(req, (state) =>
+          engine.report(state, String(params.character_id)),
+        ),
+      ),
+    ),
+  ),
   http.delete(
     "/api/v1/chats/:room_id",
     guarded(async (req, params) => {

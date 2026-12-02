@@ -899,7 +899,8 @@ p {
   margin-top: 22px;
 }
 .field input,
-.field select {
+.field select,
+.field textarea {
   display: block;
   width: 100%;
   min-height: 50px;
@@ -1642,6 +1643,32 @@ p {
   margin-top: 20px;
   padding-bottom: 14px;
   border-bottom: 1px solid var(--line);
+}
+.report_reasons {
+  border: 0;
+  padding: 0;
+  margin: 16px 0 0;
+  display: grid;
+  gap: 8px;
+  font-size: 14px;
+}
+.report_reasons legend {
+  padding: 0;
+  margin-bottom: 9px;
+}
+.report_reasons label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 0 12px;
+  border: 1px solid #34322f;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.report_reasons label:has(input:checked) {
+  border-color: var(--green);
+  background: #1a2e24;
 }
 .consent_items {
   list-style: none;

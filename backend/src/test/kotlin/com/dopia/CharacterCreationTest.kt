@@ -926,6 +926,49 @@ class CharacterCreationTest(
     }
 
     @Test
+    fun `a member reports a character they can see, once`() {
+        val creator = Browser().login()
+        val id = creator.submitted()
+        val visitor = Browser().login()
+
+        fun report(
+            target: String,
+            body: String,
+        ) = visitor.send("POST", "/characters/$target/reports", body.toByteArray(), "application/json")
+        // Under review only its creator sees it, so there is nothing for a visitor to report.
+        assertEquals(404, report(id, """{"reason":"other"}""").statusCode())
+        approve(id)
+        assertEquals(mapOf("reason" to "invalid_value"), errors(report(id, """{"reason":"boring"}""")))
+        assertEquals(mapOf("detail" to "too_long"), errors(report(id, """{"reason":"other","detail":"${"가".repeat(501)}"}""")))
+        val room =
+            json(
+                visitor.send("POST", "/chats/open", """{"character_id":"$id"}""".toByteArray(), "application/json"),
+            ).get("room_id").asString()
+        val first = report(id, """{"reason":"illegal_harmful","detail":" 사유 ","room_id":"$room"}""")
+        assertEquals(200, first.statusCode(), first.body())
+        assertEquals(409 to "already_reported", code(report(id, """{"reason":"other"}""")))
+        val stored =
+            jdbc
+                .sql("SELECT reason || '|' || detail || '|' || room_id FROM character_reports WHERE character_id = :id")
+                .param("id", UUID.fromString(id))
+                .query(String::class.java)
+                .single()
+        assertEquals("illegal_harmful|사유|$room", stored)
+        // A room that is not the reporter's is not kept.
+        val other = Browser().login()
+        other.send("POST", "/characters/$id/reports", """{"reason":"other","room_id":"$room"}""".toByteArray(), "application/json")
+        assertEquals(
+            1,
+            jdbc
+                .sql(
+                    "SELECT count(*) FROM character_reports WHERE character_id = :id AND room_id IS NULL",
+                ).param("id", UUID.fromString(id))
+                .query(Int::class.java)
+                .single(),
+        )
+    }
+
+    @Test
     fun `every table is closed to roles other than this server`() {
         // A migration that adds a table must turn row level security on for it (V13).
         val open =

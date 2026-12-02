@@ -20,5 +20,20 @@
   "generation_in_progress": "A reply is already being generated. Wait until it finishes before sending.",
   "message_conflict": "This request differs from the existing message. Check the restored text and send it again.",
   "more": "{name} chat settings",
-  "menu_delete": "Delete"
+  "menu_delete": "Delete",
+  "report": {
+    "open": "Report",
+    "title": "Report character",
+    "reason": "Reason",
+    "reasons": {
+      "minor_sexual": "Sexual depiction of a minor",
+      "illegal_harmful": "Illegal or harmful content",
+      "rights_infringement": "Copyright or likeness infringement",
+      "other": "Other"
+    },
+    "detail": "Details (optional)",
+    "submit": "Report",
+    "done": "Your report was received.",
+    "already": "You already reported this character."
+  }
 }

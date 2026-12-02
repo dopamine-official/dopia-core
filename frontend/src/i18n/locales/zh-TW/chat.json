@@ -20,5 +20,20 @@
   "generation_in_progress": "回覆正在生成中，請等候完成後再傳送。",
   "message_conflict": "傳送資料與既有訊息不同，請確認已還原的內容後重新傳送。",
   "more": "{name} 對話設定",
-  "menu_delete": "刪除"
+  "menu_delete": "刪除",
+  "report": {
+    "open": "檢舉",
+    "title": "檢舉角色",
+    "reason": "檢舉原因",
+    "reasons": {
+      "minor_sexual": "未成年人的性描寫",
+      "illegal_harmful": "違法或有害的內容",
+      "rights_infringement": "侵害著作權或肖像權",
+      "other": "其他"
+    },
+    "detail": "內容（選填）",
+    "submit": "檢舉",
+    "done": "已收到你的檢舉。",
+    "already": "你已經檢舉過這個角色。"
+  }
 }

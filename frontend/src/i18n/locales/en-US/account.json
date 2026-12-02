@@ -24,7 +24,9 @@
     "withdraw": "Delete account",
     "withdraw_notice": "Delete this account’s profile and conversations.",
     "withdraw_title": "Delete your account?",
-    "withdraw_body": "This account and its conversations in this browser will be deleted. This cannot be undone.",
+    "withdraw_body": "This account and its conversations will be deleted. This cannot be undone.",
+    "withdraw_credits": "Any credits you have will be lost and cannot be refunded.",
+    "withdraw_credits_confirm": "I understand my credits will be lost",
     "nickname_invalid": "Use 2 to 16 letters, numbers, spaces, or _ - . for your nickname."
   },
   "menu": {

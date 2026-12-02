@@ -529,11 +529,11 @@ p {
 }
 /* Beside the sidebar, and centred in the room left once that is wider than the content. */
 .home_main {
-  --gutter: 40px;
-  max-width: 1340px;
+  --gutter: 72px;
+  max-width: 1120px;
   margin: 0 var(--gutter) 0
     calc(
-      var(--sidebar) + max(var(--gutter), (100% - var(--sidebar) - 1340px) / 2)
+      var(--sidebar) + max(var(--gutter), (100% - var(--sidebar) - 1120px) / 2)
     );
   padding: 112px 0 34px;
 }
@@ -541,7 +541,7 @@ p {
   display: block;
   position: relative;
   width: 100%;
-  aspect-ratio: 2/1;
+  aspect-ratio: 3/1;
   border-radius: 18px;
   overflow: hidden;
   margin-bottom: 38px;
@@ -1428,6 +1428,8 @@ p {
     row-gap: 28px;
   }
   .hero {
+    /* A narrow screen keeps the taller banner: 3/1 would leave it a thin strip. */
+    aspect-ratio: 2/1;
     border-radius: 12px;
     margin-bottom: 28px;
   }

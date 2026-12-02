@@ -63,7 +63,7 @@ feat(backend,ai): 성인 구분을 캐릭터 단위로 전달
 ## 3. PR
 
 - 제목은 커밋 메시지 형식을 따름.
-- 본문에는 무엇을 왜 바꿨는지, 어떻게 확인했는지 작성함.
+- 본문은 PR 템플릿의 여섯 칸을 채움. (`.github/pull_request_template.md`)
 - Assignees는 `Dorazi23`으로 지정함.
 - 본문에 `Generated with Claude Code` 등 AI 도구 서명을 붙이지 않음.
 - CI가 통과한 뒤 머지함.

@@ -255,7 +255,7 @@ function HomeScreen() {
                                   count: character.image_count,
                                 })}
                               >
-                                (🖼️: {character.image_count})
+                                (🖼️ : {character.image_count})
                               </span>
                             )}
                           </div>

@@ -635,11 +635,10 @@ p {
   margin: 14px 0 9px;
 }
 .image_count {
-  display: flex;
-  align-items: center;
   flex-shrink: 0;
-  font-size: 13px;
-  color: #99948e;
+  white-space: nowrap;
+  font-size: 15px;
+  color: #d6d2cc;
 }
 .character_card h2 {
   font-size: 20px;

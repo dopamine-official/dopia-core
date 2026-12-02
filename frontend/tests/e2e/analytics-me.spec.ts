@@ -163,9 +163,16 @@ test("logout and withdrawal: clicks, cancels and failures", async ({
   await sent(analytics, "withdraw_cancelled", { method: "outside" });
 
   await withdraw.click();
+  const confirm = dialog(page).getByRole("button", {
+    name: "회원 탈퇴",
+    exact: true,
+  });
+  // Withdrawing waits for the member to confirm that the credits are lost.
+  await expect(confirm).toBeDisabled();
   await dialog(page)
-    .getByRole("button", { name: "회원 탈퇴", exact: true })
-    .click();
+    .getByLabel("크레딧이 소멸되고 환불되지 않는 것을 확인했습니다")
+    .check();
+  await confirm.click();
   await sent(analytics, "withdraw_confirmed", { page: "me" });
   await sent(analytics, "withdraw_failed", { code: "e2e_down" });
   await settle(page);

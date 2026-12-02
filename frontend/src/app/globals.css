@@ -1643,6 +1643,28 @@ p {
   padding-bottom: 14px;
   border-bottom: 1px solid var(--line);
 }
+.notice_list {
+  margin: 0;
+  padding: 14px 16px 14px 32px;
+  background: #161514;
+  border: 1px solid #2c2a28;
+  border-radius: 10px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #b5b0aa;
+  /* Korean breaks between words, not inside one. */
+  word-break: keep-all;
+}
+.notice_list li + li {
+  margin-top: 8px;
+}
+.confirm_check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 18px 2px 0;
+  font-size: 14px;
+}
 .consent_items {
   list-style: none;
   margin: 6px 0 20px;

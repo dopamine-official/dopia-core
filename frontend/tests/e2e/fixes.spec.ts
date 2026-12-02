@@ -35,6 +35,7 @@ test("profile dialog restores focus and withdrawal returns home", async ({
   await expect(edit).toBeFocused();
 
   await page.getByRole("button", { name: "회원 탈퇴", exact: true }).click();
+  await page.getByRole("dialog").getByRole("checkbox").check();
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "회원 탈퇴", exact: true })

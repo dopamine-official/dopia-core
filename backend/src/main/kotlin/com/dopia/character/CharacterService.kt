@@ -129,7 +129,12 @@ class CharacterService(
         val membership = repository.sectionCharacters().groupBy { it.sectionId }
         val sections =
             repository.publicSections().mapNotNull { section ->
-                val members = membership[section.id].orEmpty().sortedBy { it.position }.mapNotNull { characters[it.characterId] }
+                val members =
+                    membership[section.id]
+                        .orEmpty()
+                        .sortedBy { it.position }
+                        .mapNotNull { characters[it.characterId] }
+                        .take(properties.home.sectionMaxCards)
                 if (members.isEmpty()) return@mapNotNull null
                 HomeSection(
                     id = section.id,

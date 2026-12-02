@@ -242,9 +242,6 @@ function HomeScreen() {
                                 {character.name[0]}
                               </span>
                             )}
-                            <span className="card_open" aria-hidden="true">
-                              ↗
-                            </span>
                           </div>
                           <div className="card_title">
                             <h2>{character.name}</h2>

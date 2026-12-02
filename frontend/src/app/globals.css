@@ -529,11 +529,11 @@ p {
 }
 /* Beside the sidebar, and centred in the room left once that is wider than the content. */
 .home_main {
-  --gutter: 72px;
-  max-width: 1120px;
+  --gutter: clamp(40px, 8vw, 120px);
+  max-width: 960px;
   margin: 0 var(--gutter) 0
     calc(
-      var(--sidebar) + max(var(--gutter), (100% - var(--sidebar) - 1120px) / 2)
+      var(--sidebar) + max(var(--gutter), (100% - var(--sidebar) - 960px) / 2)
     );
   padding: 112px 0 34px;
 }

@@ -641,10 +641,6 @@ p {
   font-size: 13px;
   color: #99948e;
 }
-.image_count svg {
-  width: 15px;
-  height: 15px;
-}
 .character_card h2 {
   font-size: 20px;
   min-width: 0;

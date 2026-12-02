@@ -9,7 +9,7 @@ import { errorMessageKey } from "@/lib/errors";
 import { errorCode, track } from "@/lib/analytics";
 import { Screen, useRetry } from "./page";
 import { useSession } from "./providers";
-import { ErrorState, Footer, Icon, Loading, SiteHeader } from "./ui";
+import { ErrorState, Footer, Loading, SiteHeader } from "./ui";
 import { Sidebar, useSidebar } from "./sidebar";
 
 export function Home() {
@@ -255,7 +255,7 @@ function HomeScreen() {
                                   count: character.image_count,
                                 })}
                               >
-                                (<Icon name="image" />: {character.image_count})
+                                (🖼️: {character.image_count})
                               </span>
                             )}
                           </div>

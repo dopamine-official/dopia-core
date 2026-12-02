@@ -821,15 +821,18 @@ p {
   font-size: 20px;
   font-family: Arial, sans-serif;
 }
-.login_note {
-  font-size: 12px;
-  line-height: 1.8;
-  color: #8b948e;
-  text-align: center;
-  margin-top: 22px;
-}
 .login_modal .modal_heading {
-  margin-bottom: 8px;
+  margin-bottom: 0;
+}
+.login_brand {
+  text-align: center;
+  font-size: 28px;
+}
+.login_lead {
+  margin-top: 22px;
+  text-align: center;
+  font-size: 15px;
+  color: #b5b0aa;
 }
 .login_modal .login_buttons {
   margin-top: 24px;

@@ -98,7 +98,7 @@ export async function signIn(page: Page) {
     .getByRole("button", { name: "로그인", exact: true })
     .click();
   await page
-    .getByRole("dialog", { name: "이야기를 이어가세요" })
+    .getByRole("dialog", { name: "로그인", exact: true })
     .getByRole("button", { name: "Google로 로그인", exact: true })
     .click();
   await expect(

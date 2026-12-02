@@ -1,9 +1,7 @@
 {
   "login": {
-    "title": "Keep your story going",
-    "description": "Sign in to continue your conversations.",
+    "description": "Log in to use the service",
     "google": "Continue with Google",
-    "note": "Preview uses test accounts without connecting to a sign-in service.",
     "failed": "Sign-in failed. Please try again.",
     "button": "Sign in"
   },

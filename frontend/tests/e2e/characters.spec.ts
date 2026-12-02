@@ -192,7 +192,7 @@ test("the creation screens are for members with creation on", async ({
   // A guest is sent to the login modal over home.
   await page.goto("/characters/new");
   await expect(
-    page.getByRole("dialog", { name: "이야기를 이어가세요" }),
+    page.getByRole("dialog", { name: "로그인", exact: true }),
   ).toBeVisible();
   expect(new URL(page.url()).pathname).toBe("/");
   await page.keyboard.press("Escape");

@@ -245,14 +245,19 @@ export function LoginHost() {
   if (!login) return null;
   return (
     <Modal
-      title={t("account.login.title")}
+      title={t("account.login.button")}
+      // The logo stands where a title would; the name is for screen readers.
+      titleContent={
+        <span className="sr_only">{t("account.login.button")}</span>
+      }
       className="login_modal"
       onClose={(method) => {
         send("login_modal_closed", { trigger: login.trigger, method });
         closeLogin();
       }}
     >
-      <p className="muted">{t("account.login.description")}</p>
+      <p className="brand login_brand">{t("common.brand")}</p>
+      <p className="login_lead">{t("account.login.description")}</p>
       <LoginOptions login={login} page={page} send={send} />
     </Modal>
   );
@@ -329,7 +334,6 @@ function LoginOptions({
           {t(error)}
         </p>
       )}
-      <p className="login_note">{t("account.login.note")}</p>
     </>
   );
 }

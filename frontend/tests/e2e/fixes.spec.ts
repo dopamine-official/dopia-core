@@ -11,7 +11,7 @@ async function home(page: Page) {
 async function profile(page: Page) {
   await page.goto("/me");
   await page
-    .getByRole("dialog", { name: "이야기를 이어가세요" })
+    .getByRole("dialog", { name: "로그인", exact: true })
     .getByRole("button", { name: "Google로 로그인", exact: true })
     .click();
   await expect(page.locator(".profile_box")).toBeVisible();
@@ -47,7 +47,7 @@ test("profile dialog restores focus and withdrawal returns home", async ({
   await page.goto("/me");
   await expect(page).toHaveURL("/");
   await expect(
-    page.getByRole("dialog", { name: "이야기를 이어가세요" }),
+    page.getByRole("dialog", { name: "로그인", exact: true }),
   ).toBeVisible();
 });
 

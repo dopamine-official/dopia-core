@@ -38,7 +38,7 @@ curl http://127.0.0.1:8080/actuator/health
 | `PORT` | `8080` | HTTP 포트 |
 | `COOKIE_SECURE`, `COOKIE_DOMAIN` | `true`, 없음 | 쿠키 속성. dev 프로파일은 `false` |
 | `SESSION_TTL` | `30d` | 세션 수명 |
-| `PHOTO_MAX_BYTES` | `2097152` | 프로필 사진 상한 |
+| `PHOTO_MAX_BYTES` | `4194304` | 프로필 사진 상한 |
 | `DATABASE_URL` | 없음 | Supabase의 접속 문자열(URI). 있으면 위 셋 대신 사용. 로컬 Mac은 IPv6가 없어 `db.….supabase.co` 직접 주소가 안 되므로 **Session pooler** 주소(`postgres.<ref>@aws-0-<region>.pooler.supabase.com:5432`)를 씁니다 |
 | `STORAGE_DIR`, `STORAGE_PUBLIC_BASE_URL` | `./data/photos`, `/files` | 로컬 디스크 사진 저장소 |
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_BASE_URL` | 없음 | Cloudflare R2 사진 저장소. `R2_BUCKET`이 있으면 디스크 대신 사용 |

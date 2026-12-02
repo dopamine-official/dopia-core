@@ -262,7 +262,7 @@ export const handlers = [
       if (photo instanceof File) {
         if (!["image/png", "image/jpeg", "image/webp"].includes(photo.type))
           throw new ApiError("photo_type_invalid", 422);
-        if (photo.size > 2 * 1024 * 1024)
+        if (photo.size > 4 * 1024 * 1024)
           throw new ApiError("file_too_large", 413);
         photo_url = await toDataUrl(photo);
       }

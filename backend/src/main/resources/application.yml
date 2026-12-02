@@ -45,7 +45,7 @@ app:
   session:
     ttl: ${SESSION_TTL:30d}
   photo:
-    max_bytes: ${PHOTO_MAX_BYTES:2097152}
+    max_bytes: ${PHOTO_MAX_BYTES:4194304}
   storage:
     # r2 when R2_BUCKET is set, otherwise local disk
     mode: ${STORAGE_MODE:local}

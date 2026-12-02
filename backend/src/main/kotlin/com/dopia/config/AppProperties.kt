@@ -29,7 +29,7 @@ data class AppProperties(
     )
 
     data class Photo(
-        val maxBytes: Long = 2L * 1024 * 1024,
+        val maxBytes: Long = 4L * 1024 * 1024,
     )
 
     data class Storage(

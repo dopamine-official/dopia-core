@@ -170,7 +170,7 @@ class GoogleLoginTest(
         val winter = """{"character_id":"3f2b1c0d-9e8f-4a7b-8c6d-5e4f3a2b1c0d"}"""
         assertEquals(403, browser.post("/chats/open", winter).statusCode())
 
-        val start = browser.get("/account/auth/google/start?return_to=%2Fme")
+        val start = browser.get("/account/auth/google/start?return_to=%2Fme&locale=zh-TW")
         assertEquals(302, start.statusCode())
         val location = start.headers().firstValue("location").get()
         assertTrue(location.startsWith("http://127.0.0.1:${fake.address.port}/authorize?"), location)
@@ -186,7 +186,7 @@ class GoogleLoginTest(
 
         val me = mapper.readTree(browser.get("/account/me").body())
         assertEquals(false, me.get("is_guest").asBoolean())
-        assertEquals("Jane Doe", me.get("nickname").asString())
+        assertTrue(Regex("使用者\\d{8}").matches(me.get("nickname").asString()))
         // The guest's consents came along: the member chats right away.
         assertEquals(200, browser.post("/chats/open", winter).statusCode())
 

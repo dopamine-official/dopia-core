@@ -150,7 +150,7 @@ function turnStream(turn: engine.Turn, roomId: string) {
     },
   });
 }
-/** A picture of a character as the server takes it: jpeg, png or webp up to 5MB. */
+/** A picture of a character as the server takes it: jpeg, png or webp up to 4MB. */
 async function pictureUrl(
   file: FormDataEntryValue | null,
   field: string,
@@ -160,7 +160,7 @@ async function pictureUrl(
     if (!required) return "";
     throw new ApiError("invalid_input", 422, [{ field, reason: "required" }]);
   }
-  if (file.size > 5 * 1024 * 1024) throw new ApiError("file_too_large", 413);
+  if (file.size > 4 * 1024 * 1024) throw new ApiError("file_too_large", 413);
   if (!["image/png", "image/jpeg", "image/webp"].includes(file.type))
     throw new ApiError("invalid_input", 422, [
       { field, reason: "invalid_image" },
@@ -197,7 +197,11 @@ export const handlers = [
       const { provider } = z
         .object({ provider: z.enum(["google"]) })
         .parse(await req.json());
-      return json(await run(req, (state) => engine.login(state, provider)));
+      return json(
+        await run(req, (state) =>
+          engine.login(state, provider, req.headers.get("X-Locale") ?? ""),
+        ),
+      );
     }),
   ),
   http.post(
@@ -262,7 +266,7 @@ export const handlers = [
       if (photo instanceof File) {
         if (!["image/png", "image/jpeg", "image/webp"].includes(photo.type))
           throw new ApiError("photo_type_invalid", 422);
-        if (photo.size > 2 * 1024 * 1024)
+        if (photo.size > 4 * 1024 * 1024)
           throw new ApiError("file_too_large", 413);
         photo_url = await toDataUrl(photo);
       }
@@ -337,6 +341,16 @@ export const handlers = [
       ),
     ),
   ),
+  http.post(
+    "/api/v1/characters/:character_id/reports",
+    guarded(async (req, params) =>
+      json(
+        await run(req, (state) =>
+          engine.report(state, String(params.character_id)),
+        ),
+      ),
+    ),
+  ),
   http.delete(
     "/api/v1/chats/:room_id",
     guarded(async (req, params) => {
@@ -361,6 +375,42 @@ export const handlers = [
           state,
           roomId,
           input,
+          resolveLocale(req.headers.get("X-Locale")),
+        ),
+      );
+      return new HttpResponse(turnStream(turn, roomId), {
+        headers: {
+          "Content-Type": "text/event-stream",
+          "Cache-Control": "no-store",
+        },
+      });
+    }),
+  ),
+  http.put(
+    "/api/v1/chats/:room_id/messages/:message_id/rating",
+    guarded(async (req, params) => {
+      const { rating } = z
+        .object({ rating: z.enum(["up", "down"]).nullable() })
+        .parse(await req.json());
+      await run(req, (state) =>
+        engine.rate(
+          state,
+          String(params.room_id),
+          String(params.message_id),
+          rating,
+        ),
+      );
+      return new HttpResponse(null, { status: 204 });
+    }),
+  ),
+  http.post(
+    "/api/v1/chats/:room_id/regenerate",
+    guarded(async (req, params) => {
+      const roomId = String(params.room_id);
+      const turn = await run(req, (state) =>
+        engine.regenerate(
+          state,
+          roomId,
           resolveLocale(req.headers.get("X-Locale")),
         ),
       );

@@ -26,6 +26,8 @@ data class HomeCharacter(
     val imageUrl: String,
     val creatorId: UUID,
     val creatorName: String,
+    /** Situation images the character can show in a chat. */
+    val imageCount: Int,
 )
 
 data class HomeSection(
@@ -127,9 +129,15 @@ class CharacterService(
         val creators = accounts.profiles(visible.map { it.creatorId }.toSet())
         val characters = visible.filter { it.creatorId in creators }.associateBy { it.id }
         val membership = repository.sectionCharacters().groupBy { it.sectionId }
+        val imageCounts = repository.publicImageCounts()
         val sections =
             repository.publicSections().mapNotNull { section ->
-                val members = membership[section.id].orEmpty().sortedBy { it.position }.mapNotNull { characters[it.characterId] }
+                val members =
+                    membership[section.id]
+                        .orEmpty()
+                        .sortedBy { it.position }
+                        .mapNotNull { characters[it.characterId] }
+                        .take(properties.home.sectionMaxCards)
                 if (members.isEmpty()) return@mapNotNull null
                 HomeSection(
                     id = section.id,
@@ -143,6 +151,7 @@ class CharacterService(
                                 imageUrl = it.imageUrl.orEmpty(),
                                 creatorId = it.creatorId,
                                 creatorName = creators.getValue(it.creatorId).first,
+                                imageCount = imageCounts[it.id] ?: 0,
                             )
                         },
                 )

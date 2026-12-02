@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
@@ -29,6 +30,10 @@ data class OpenRequest(
 data class SendRequest(
     val content: String?,
     val clientMessageId: String?,
+)
+
+data class RatingRequest(
+    val rating: String?,
 )
 
 @RestController
@@ -70,6 +75,21 @@ class ChatController(
             .cacheControl(CacheControl.noStore().cachePrivate())
             .body(chat.view(identity, locale, uuid(roomId, "room_id")))
 
+    @PutMapping("/{room_id}/messages/{message_id}/rating")
+    @RequiresMember
+    fun rate(
+        identity: Identity,
+        @PathVariable("room_id") roomId: String,
+        @PathVariable("message_id") messageId: String,
+        @RequestBody body: RatingRequest,
+    ): ResponseEntity<Void> {
+        if (body.rating != null && body.rating !in setOf("up", "down")) {
+            throw ApiException.invalidInput(FieldError("rating", "invalid_value"))
+        }
+        chat.rate(identity, uuid(roomId, "room_id"), uuid(messageId, "message_id"), body.rating)
+        return ResponseEntity.noContent().build()
+    }
+
     @DeleteMapping("/{room_id}")
     fun delete(
         identity: Identity,
@@ -100,7 +120,20 @@ class ChatController(
             }
         if (errors.isNotEmpty()) throw ApiException.invalidInput(*errors.toTypedArray())
         val clientMessageId = uuid(body.clientMessageId, "client_message_id")
-        val start = chat.startTurn(identity, locale, uuid(roomId, "room_id"), content, clientMessageId)
+        return stream(chat.startTurn(identity, locale, uuid(roomId, "room_id"), content, clientMessageId))
+    }
+
+    /** The last reply again: the stream is the one a send gets. */
+    @PostMapping("/{room_id}/regenerate", produces = [MediaType.TEXT_EVENT_STREAM_VALUE])
+    @RequiresConsent
+    @RequiresMember
+    fun regenerate(
+        identity: Identity,
+        locale: RequestLocale,
+        @PathVariable("room_id") roomId: String,
+    ): ResponseEntity<SseEmitter> = stream(chat.startRegeneration(identity, locale, uuid(roomId, "room_id")))
+
+    private fun stream(start: TurnStart): ResponseEntity<SseEmitter> {
         val emitter = SseEmitter(properties.ai.timeout.toMillis() + 30_000)
         when (start) {
             is TurnStart.Replay -> {

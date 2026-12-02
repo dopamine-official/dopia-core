@@ -105,3 +105,27 @@ export async function signIn(page: Page) {
     page.getByRole("button", { name: "내 프로필", exact: true }),
   ).toBeVisible();
 }
+
+/**
+ * Sets what the mock server does next (a failed reply, an empty home). The mock runs inside
+ * the page, so a page must be loaded first.
+ */
+export async function scenario(
+  page: Page,
+  next: { response?: string; home?: string },
+) {
+  // The mock answers from a service worker: wait until it has taken the page over.
+  await page.waitForFunction(() => !!navigator.serviceWorker?.controller);
+  const status = await page.evaluate(
+    async (body) =>
+      (
+        await fetch("/api/v1/mock/scenario", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        })
+      ).status,
+    { response: "normal", home: "normal", ...next },
+  );
+  expect(status).toBe(200);
+}

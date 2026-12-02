@@ -529,11 +529,11 @@ p {
 }
 /* Beside the sidebar, and centred in the room left once that is wider than the content. */
 .home_main {
-  --gutter: 40px;
-  max-width: 1340px;
+  --gutter: clamp(40px, (100vw - 1000px) * 0.4, 200px);
+  max-width: 800px;
   margin: 0 var(--gutter) 0
     calc(
-      var(--sidebar) + max(var(--gutter), (100% - var(--sidebar) - 1340px) / 2)
+      var(--sidebar) + max(var(--gutter), (100% - var(--sidebar) - 800px) / 2)
     );
   padding: 112px 0 34px;
 }
@@ -541,7 +541,7 @@ p {
   display: block;
   position: relative;
   width: 100%;
-  aspect-ratio: 2/1;
+  aspect-ratio: 3/1;
   border-radius: 18px;
   overflow: hidden;
   margin-bottom: 38px;
@@ -563,10 +563,6 @@ p {
 }
 .section_heading h1 {
   font-size: 26px;
-}
-.section_heading > span {
-  font-size: 13px;
-  color: #7b8780;
 }
 .card_grid {
   display: grid;
@@ -609,28 +605,21 @@ p {
 .card_art:has(.character_initial) img {
   opacity: 0.24;
 }
-.card_open {
-  position: absolute;
-  right: 14px;
-  bottom: 14px;
-  width: 32px;
-  height: 32px;
-  background: #0009;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  font-size: 20px;
-  opacity: 0;
-  transition: opacity 0.2s;
-  color: #fff;
+.card_title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 14px 0 9px;
 }
-.card_link:hover .card_open,
-.card_link:focus-visible .card_open {
-  opacity: 1;
+.image_count {
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-size: 15px;
+  color: #d6d2cc;
 }
 .character_card h2 {
   font-size: 20px;
-  margin: 14px 0 9px;
+  min-width: 0;
   letter-spacing: -0.6px;
   overflow: hidden;
   white-space: nowrap;
@@ -887,7 +876,8 @@ p {
   margin-top: 22px;
 }
 .field input,
-.field select {
+.field select,
+.field textarea {
   display: block;
   width: 100%;
   min-height: 50px;
@@ -1092,6 +1082,42 @@ p {
   border: 1px solid #3a3834;
   border-radius: 18px;
 }
+.message_meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+.message_wrap.user .message_meta {
+  justify-content: flex-end;
+}
+.reply_actions {
+  display: flex;
+  gap: 2px;
+}
+.reply_actions button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: #8b8680;
+  cursor: pointer;
+}
+.reply_actions button:hover {
+  background: #252422;
+  color: #f1eee9;
+}
+.reply_actions button[aria-pressed="true"] {
+  color: var(--green);
+}
+.reply_actions svg {
+  width: 15px;
+  height: 15px;
+}
 .typing {
   align-self: flex-start;
   background: #252422;
@@ -1295,15 +1321,6 @@ p {
 .loading_rows .skeleton {
   height: 72px;
 }
-.preview_main > h1 {
-  margin-top: 18px;
-}
-.preview_main .box h2 {
-  margin-bottom: 12px;
-}
-.preview_main .field:first-child {
-  margin-top: 0;
-}
 .event_list {
   list-style: none;
   margin: 16px 0 0;
@@ -1428,6 +1445,8 @@ p {
     row-gap: 28px;
   }
   .hero {
+    /* A narrow screen keeps the taller banner: 3/1 would leave it a thin strip. */
+    aspect-ratio: 2/1;
     border-radius: 12px;
     margin-bottom: 28px;
   }
@@ -1449,9 +1468,6 @@ p {
   }
   .character_initial {
     font-size: 100px;
-  }
-  .card_open {
-    opacity: 1;
   }
   .footer {
     font-size: 11px;
@@ -1629,6 +1645,54 @@ p {
   padding-bottom: 14px;
   border-bottom: 1px solid var(--line);
 }
+.report_reasons {
+  border: 0;
+  padding: 0;
+  margin: 16px 0 0;
+  display: grid;
+  gap: 8px;
+  font-size: 14px;
+}
+.report_reasons legend {
+  padding: 0;
+  margin-bottom: 9px;
+}
+.report_reasons label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 0 12px;
+  border: 1px solid #34322f;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.report_reasons label:has(input:checked) {
+  border-color: var(--green);
+  background: #1a2e24;
+}
+.notice_list {
+  margin: 0;
+  padding: 14px 16px 14px 32px;
+  background: #161514;
+  border: 1px solid #2c2a28;
+  border-radius: 10px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #b5b0aa;
+  /* Korean breaks between words, not inside one. */
+  word-break: keep-all;
+}
+.notice_list li + li {
+  margin-top: 8px;
+}
+.confirm_check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 18px 2px 0;
+  font-size: 14px;
+}
 .consent_items {
   list-style: none;
   margin: 6px 0 20px;
@@ -1757,6 +1821,61 @@ p {
 }
 .gender_choice label:has(input:checked) {
   border: 2px solid var(--green);
+  background: #1a2e24;
+}
+.birth_date {
+  display: grid;
+  grid-template-columns: 3fr 2fr 2fr;
+  gap: 8px;
+}
+.birth_date > span {
+  grid-column: 1 / -1;
+}
+.birth_part {
+  position: relative;
+  outline: 0;
+}
+.birth_part input {
+  padding-right: 40px;
+}
+.birth_toggle {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 40px;
+  height: 50px;
+  display: grid;
+  place-items: center;
+  color: #929992;
+}
+.birth_toggle svg {
+  width: 16px;
+  transform: rotate(90deg);
+}
+/* Opens upward: the modal scrolls, so a list below the field would be cut off. */
+.birth_part ul {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  right: 0;
+  bottom: 54px;
+  max-height: 200px;
+  overflow: auto;
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  background: #161514;
+  border: 1px solid #34322f;
+  border-radius: 8px;
+}
+.birth_part li button {
+  width: 100%;
+  padding: 8px;
+  border-radius: 6px;
+  text-align: left;
+}
+.birth_part li button:hover,
+.birth_part li button.on {
   background: #1a2e24;
 }
 

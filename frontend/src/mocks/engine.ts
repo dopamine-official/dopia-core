@@ -74,6 +74,8 @@ export type State = {
   // Kept apart from the account so it never goes out in a response (ACCOUNT 5-1-3).
   compliance?: Record<string, Compliance>;
   characters?: StoredCharacter[];
+  // Who reported which character.
+  reports?: { account_id: string; character_id: string }[];
 };
 type Compliance = {
   consents: string[];
@@ -148,14 +150,17 @@ export function guest(state: State) {
   event(state, "guest_created");
   return result;
 }
-export function login(state: State, provider: "google") {
+export function login(state: State, provider: "google", locale = "") {
   const previous = account(state);
   if (!previous.is_guest) return previous;
   let member = state.accounts.find((value) => value.provider === provider);
   if (!member) {
-    let nickname = "Google Explorer";
-    while (state.accounts.some((value) => value.nickname === nickname))
-      nickname += " ✦";
+    // As the server does: "user" in the sign-up language and eight random digits.
+    const prefix = { ko: "유저", zh: "使用者" }[locale.split("-")[0]] ?? "User";
+    let nickname: string;
+    do
+      nickname = `${prefix}${Math.floor(10_000_000 + Math.random() * 90_000_000)}`;
+    while (state.accounts.some((value) => value.nickname === nickname));
     member = {
       account_id: id(),
       is_guest: false,
@@ -306,6 +311,16 @@ export function updateProfile(
       throw new ApiError("invalid_input", 422, [
         { field: "nickname", reason: "required" },
       ]);
+    // As chat-server: 2 to 16 characters of letters, digits, spaces and _ - .
+    const length = [...nickname].length;
+    if (
+      length < 2 ||
+      length > 16 ||
+      !/^[\p{L}\p{M}\p{N} _.-]+$/u.test(nickname)
+    )
+      throw new ApiError("invalid_input", 422, [
+        { field: "nickname", reason: "invalid_character" },
+      ]);
     if (
       state.accounts.some(
         (other) =>
@@ -378,10 +393,23 @@ export function home(state: State, locale: Locale) {
           ...characterInfo(value, locale),
           tagline: value.texts[locale].tagline,
           creator_name: value.creator_name,
+          image_count: value.images?.length ?? 0,
         })),
       },
     ],
   };
+}
+export function report(state: State, characterId: string) {
+  const user = account(state);
+  if (user.is_guest) throw new ApiError("forbidden", 403);
+  const reports = (state.reports ??= []);
+  // The day's cap of chat-server (CharacterReports.DAILY_MAX); the mock never ages them out.
+  if (
+    reports.filter((value) => value.account_id === user.account_id).length >= 10
+  )
+    throw new ApiError("report_limit_reached", 429);
+  reports.push({ account_id: user.account_id, character_id: characterId });
+  return { reported: true };
 }
 export function ownedRoom(state: State, roomId: string) {
   const user = account(state);
@@ -469,6 +497,21 @@ export function settle(state: State, now = Date.now()) {
         turn.status = "failed";
         userMessage.turn_status = "failed";
         userMessage.error_code = "mock_response_failed";
+      } else if (
+        room.messages.some((value) => value.id === turn.assistant_message_id)
+      ) {
+        // A regeneration: the reply is replaced where it stands.
+        const reply = room.messages.find(
+          (value) => value.id === turn.assistant_message_id,
+        )!;
+        turn.status = "completed";
+        userMessage.turn_status = "completed";
+        reply.turn_status = "completed";
+        reply.content = turn.response;
+        // A new reply starts unrated.
+        reply.rating = null;
+        reply.created_at = new Date(turn.finishes_at).toISOString();
+        room.updated_at = reply.created_at;
       } else {
         turn.status = "completed";
         userMessage.turn_status = "completed";
@@ -582,6 +625,52 @@ export function startTurn(
     room_id: roomId,
     client_message_id: input.client_message_id,
   });
+  return turn;
+}
+export function rate(
+  state: State,
+  roomId: string,
+  messageId: string,
+  rating: "up" | "down" | null,
+) {
+  chatter(state);
+  const reply = ownedRoom(state, roomId).messages.find(
+    (value) =>
+      value.id === messageId &&
+      value.role === "assistant" &&
+      value.turn_status === "completed",
+  );
+  if (!reply) throw new ApiError("message_not_found", 404);
+  reply.rating = rating;
+}
+/** The last reply again, as chat-server does it: the same turn generates once more. */
+export function regenerate(
+  state: State,
+  roomId: string,
+  locale: Locale,
+  now = Date.now(),
+): Turn {
+  chatter(state);
+  const room = ownedRoom(state, roomId);
+  if (room.turns.some((turn) => turn.status === "generating"))
+    throw new ApiError("generation_in_progress", 409);
+  const turn = room.turns.findLast((value) => value.status === "completed");
+  if (!turn) throw new ApiError("nothing_to_regenerate", 409);
+  const replies = lookup(state, room.character_id)!.texts[locale].replies;
+  // The next prepared reply, so the new one reads differently.
+  turn.response =
+    replies[(replies.indexOf(turn.response) + 1) % replies.length];
+  turn.started_at = now;
+  turn.finishes_at = now + 2200;
+  turn.status = "generating";
+  // Prepared failures are for sends; a regeneration always completes here.
+  turn.behavior = "normal";
+  for (const message of room.messages)
+    if (
+      message.id === turn.user_message_id ||
+      message.id === turn.assistant_message_id
+    )
+      message.turn_status = "generating";
   return turn;
 }
 

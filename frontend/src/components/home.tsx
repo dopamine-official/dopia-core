@@ -195,11 +195,6 @@ function HomeScreen() {
                 <section key={section.id}>
                   <div className="section_heading">
                     <h1>{section.name}</h1>
-                    <span>
-                      {new Intl.NumberFormat(locale).format(
-                        section.characters.length,
-                      )}
-                    </span>
                   </div>
                   <div className="card_grid">
                     {section.characters.map((character, index) => (
@@ -242,11 +237,20 @@ function HomeScreen() {
                                 {character.name[0]}
                               </span>
                             )}
-                            <span className="card_open" aria-hidden="true">
-                              ↗
-                            </span>
                           </div>
-                          <h2>{character.name}</h2>
+                          <div className="card_title">
+                            <h2>{character.name}</h2>
+                            {character.image_count > 0 && (
+                              <span
+                                className="image_count"
+                                aria-label={t("character.image_count", {
+                                  count: character.image_count,
+                                })}
+                              >
+                                (🖼️ : {character.image_count})
+                              </span>
+                            )}
+                          </div>
                           <p>{character.tagline}</p>
                           <span className="creator">
                             @{character.creator_name}

@@ -27,6 +27,8 @@ data class LoginState(
     val returnTo: String,
     val guestAccountId: UUID?,
     val expiresAt: Long,
+    /** Language the web showed when the login started; a new member's nickname follows it. */
+    val locale: String? = null,
 )
 
 class LoginFailed(
@@ -75,12 +77,15 @@ class OAuthService(
     fun newState(
         returnTo: String,
         guestAccountId: UUID?,
+        locale: String?,
     ): LoginState =
         LoginState(
             base64.encodeToString(UUID.randomUUID().toString().toByteArray()),
             returnTo,
             guestAccountId,
             Instant.now().plus(Duration.ofMinutes(10)).epochSecond,
+            // Only its language is read, so nothing longer than a locale tag is kept.
+            locale?.take(16),
         )
 
     fun sign(state: LoginState): String {

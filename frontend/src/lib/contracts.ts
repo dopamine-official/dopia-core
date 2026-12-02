@@ -45,6 +45,7 @@ export const homeSchema = z.object({
         characterSchema.extend({
           tagline: z.string(),
           creator_name: z.string(),
+          image_count: z.number(),
         }),
       ),
     }),
@@ -58,6 +59,8 @@ export const messageSchema = z.object({
   client_message_id: z.string().nullable(),
   turn_status: z.enum(["generating", "completed", "failed"]).nullable(),
   error_code: z.string().nullable(),
+  // The member's own mark on a reply; absent on messages saved before ratings existed.
+  rating: z.enum(["up", "down"]).nullish(),
 });
 export type Message = z.infer<typeof messageSchema>;
 export const roomSchema = z.object({

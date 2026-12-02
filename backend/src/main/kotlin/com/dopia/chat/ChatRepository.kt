@@ -28,6 +28,8 @@ data class MessageRow(
     val clientMessageId: UUID?,
     val turnStatus: String?,
     val errorCode: String?,
+    /** The member's rating of this reply: up, down or none. */
+    val rating: String? = null,
 )
 
 data class TurnRow(
@@ -86,11 +88,13 @@ class ChatRepository(
                 clientMessageId = rs.uuid("client_message_id"),
                 turnStatus = rs.getString("turn_status"),
                 errorCode = rs.getString("error_code"),
+                rating = rs.getString("rating"),
             )
         }
     private val messageSelect = """
         SELECT m.id, m.room_id, m.turn_id, m.seq, m.role, m.content, m.created_at,
-               t.client_message_id, t.status AS turn_status, t.error_code
+               t.client_message_id, t.status AS turn_status, t.error_code,
+               CASE WHEN m.role = 'assistant' THEN t.rating END AS rating
         FROM chat_messages m LEFT JOIN chat_turns t ON t.id = m.turn_id
     """
 
@@ -291,6 +295,83 @@ class ChatRepository(
             .optional()
             .orElse(null)
 
+    /** The room's newest turn that did not fail: the one whose reply ends the conversation. */
+    fun lastTurn(roomId: UUID): TurnRow? =
+        jdbc
+            .sql("SELECT $turnColumns FROM chat_turns WHERE room_id = :room AND status <> 'failed' ORDER BY created_at DESC LIMIT 1")
+            .param("room", roomId)
+            .query(turn)
+            .optional()
+            .orElse(null)
+
+    /** A completed turn generates again under a new AI request; its reply stays until the new one is in. */
+    fun restartTurn(
+        turnId: UUID,
+        aiRequestId: String,
+        workerId: String,
+    ): Boolean =
+        jdbc
+            .sql(
+                "UPDATE chat_turns SET status = 'generating', regenerate_request_id = :request, worker_id = :worker, " +
+                    "heartbeat_at = now() WHERE id = :id AND status = 'completed'",
+            ).param("id", turnId)
+            .param("request", aiRequestId)
+            .param("worker", workerId)
+            .update() == 1
+
+    /** Keeps the turn's reply in chat_replaced_replies, then puts [content] in its place. */
+    fun replaceReply(
+        turnId: UUID,
+        content: String,
+    ) {
+        jdbc
+            .sql(
+                """
+            INSERT INTO chat_replaced_replies (turn_id, ai_request_id, content, model, created_at, rating)
+            SELECT t.id, t.ai_request_id, m.content, t.model, m.created_at, t.rating
+            FROM chat_turns t JOIN chat_messages m ON m.id = t.assistant_message_id WHERE t.id = :id
+            """,
+            ).param("id", turnId)
+            .update()
+        jdbc
+            .sql(
+                "UPDATE chat_messages m SET content = :content, created_at = now() FROM chat_turns t " +
+                    "WHERE t.id = :id AND m.id = t.assistant_message_id",
+            ).param("id", turnId)
+            .param("content", content)
+            .update()
+        jdbc
+            .sql("UPDATE chat_turns SET ai_request_id = regenerate_request_id, rating = NULL WHERE id = :id")
+            .param("id", turnId)
+            .update()
+    }
+
+    /** The turn whose reply was rated, for `server_reply_rated`. */
+    data class RatedTurn(
+        val turnId: UUID,
+        val aiRequestId: String,
+        val model: String?,
+        val promptVersion: String?,
+    )
+
+    /** Null when the message is not a finished reply of this room. */
+    fun rateReply(
+        roomId: UUID,
+        messageId: UUID,
+        rating: String?,
+    ): RatedTurn? =
+        jdbc
+            .sql(
+                "UPDATE chat_turns SET rating = :rating WHERE room_id = :room AND assistant_message_id = :message " +
+                    "AND status = 'completed' RETURNING id, ai_request_id, model, prompt_version",
+            ).param("rating", rating)
+            .param("room", roomId)
+            .param("message", messageId)
+            .query { rs, _ ->
+                RatedTurn(rs.uuid("id")!!, rs.getString("ai_request_id"), rs.getString("model"), rs.getString("prompt_version"))
+            }.optional()
+            .orElse(null)
+
     fun lockTurn(id: UUID): TurnRow? =
         jdbc
             .sql("SELECT $turnColumns FROM chat_turns WHERE id = :id FOR UPDATE")
@@ -351,6 +432,7 @@ class ChatRepository(
             .sql(
                 """
             UPDATE chat_turns SET status = 'completed', assistant_message_id = :assistant, completed_at = now(),
+                regenerate_request_id = NULL,
                 model = :model, model_provider = :provider, prompt_version = :prompt,
                 input_token_count = :input, output_token_count = :output, ttft_ms = :ttft, generation_ms = :generation
             WHERE id = :id AND status = 'generating'
@@ -366,13 +448,21 @@ class ChatRepository(
             .param("generation", meta.generationMs)
             .update() == 1
 
+    /** A regeneration that fails leaves the turn completed with the reply it had. */
     fun failTurn(
         turnId: UUID,
         code: String,
     ): Boolean =
         jdbc
             .sql(
-                "UPDATE chat_turns SET status = 'failed', error_code = :code, completed_at = now() WHERE id = :id AND status = 'generating'",
+                """
+            UPDATE chat_turns SET
+                status = CASE WHEN assistant_message_id IS NULL THEN 'failed' ELSE 'completed' END,
+                error_code = CASE WHEN assistant_message_id IS NULL THEN :code END,
+                completed_at = CASE WHEN assistant_message_id IS NULL THEN now() ELSE completed_at END,
+                regenerate_request_id = NULL
+            WHERE id = :id AND status = 'generating'
+            """,
             ).param("id", turnId)
             .param("code", code)
             .update() == 1
@@ -381,7 +471,10 @@ class ChatRepository(
         jdbc
             .sql(
                 """
-            UPDATE chat_turns SET status = 'failed', error_code = 'worker_lost', completed_at = now()
+            UPDATE chat_turns SET
+                status = CASE WHEN assistant_message_id IS NULL THEN 'failed' ELSE 'completed' END,
+                error_code = CASE WHEN assistant_message_id IS NULL THEN 'worker_lost' END,
+                completed_at = CASE WHEN assistant_message_id IS NULL THEN now() ELSE completed_at END
             WHERE status = 'generating' AND heartbeat_at < now() - make_interval(secs => :seconds)
             RETURNING id
             """,
@@ -405,7 +498,7 @@ class ChatRepository(
         return jdbc
             .sql(
                 """
-            SELECT t.id, t.ai_request_id, t.room_id, r.character_id, r.owner_account_id, char_length(m.content) AS length
+            SELECT t.id, coalesce(t.regenerate_request_id, t.ai_request_id) AS ai_request_id, t.room_id, r.character_id, r.owner_account_id, char_length(m.content) AS length
             FROM chat_turns t
             JOIN chat_rooms r ON r.id = t.room_id
             JOIN chat_messages m ON m.id = t.user_message_id

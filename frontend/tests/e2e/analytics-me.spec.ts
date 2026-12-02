@@ -49,7 +49,7 @@ test("My Page view, and the shared parts record page me", async ({
 
   await profile(page);
   await sent(analytics, "me_viewed", { page: "me", is_member: true });
-  await page.getByRole("button", { name: "고객센터", exact: true }).click();
+  await page.getByRole("button", { name: "이용약관", exact: true }).click();
   await sent(analytics, "footer_link_clicked", { page: "me" });
   await page.keyboard.press("Escape");
   // The logo: in the sidebar on a wide screen, in the header on a narrow one.
@@ -78,7 +78,7 @@ test("profile edit: photo checks, saves, failures and closing", async ({
   await photo(page).setInputFiles({
     name: "big.png",
     mimeType: "image/png",
-    buffer: Buffer.alloc(2 * 1024 * 1024 + 1),
+    buffer: Buffer.alloc(4 * 1024 * 1024 + 1),
   });
   await sent(analytics, "profile_photo_selected", { result: "too_large" });
 
@@ -163,9 +163,16 @@ test("logout and withdrawal: clicks, cancels and failures", async ({
   await sent(analytics, "withdraw_cancelled", { method: "outside" });
 
   await withdraw.click();
+  const confirm = dialog(page).getByRole("button", {
+    name: "회원 탈퇴",
+    exact: true,
+  });
+  // Withdrawing waits for the member to confirm that the credits are lost.
+  await expect(confirm).toBeDisabled();
   await dialog(page)
-    .getByRole("button", { name: "회원 탈퇴", exact: true })
-    .click();
+    .getByLabel("크레딧이 소멸되고 환불되지 않는 것을 확인했습니다")
+    .check();
+  await confirm.click();
   await sent(analytics, "withdraw_confirmed", { page: "me" });
   await sent(analytics, "withdraw_failed", { code: "e2e_down" });
   await settle(page);

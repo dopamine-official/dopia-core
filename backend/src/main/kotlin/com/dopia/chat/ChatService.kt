@@ -57,6 +57,7 @@ data class MessageView(
     val clientMessageId: UUID?,
     val turnStatus: String?,
     val errorCode: String?,
+    val rating: String?,
 )
 
 data class RoomView(
@@ -100,6 +101,8 @@ sealed interface TurnStart {
         // The sender's adult mode and charge kind, for `server_turn_completed`.
         val adultMode: Boolean,
         val chargeType: String,
+        /** A regeneration: the AI request of the reply being replaced. */
+        val regeneratedFrom: String? = null,
     ) : TurnStart
 
     /** Same client_message_id as a finished turn: replay the stored result. */
@@ -195,7 +198,7 @@ class ChatService(
                     ),
                 messages =
                     messages.map {
-                        MessageView(it.id, it.role, it.content, it.createdAt, it.clientMessageId, it.turnStatus, it.errorCode)
+                        MessageView(it.id, it.role, it.content, it.createdAt, it.clientMessageId, it.turnStatus, it.errorCode, it.rating)
                     },
                 generating = messages.any { it.turnStatus == "generating" },
             )
@@ -221,6 +224,37 @@ class ChatService(
                 },
             )
         }!!
+
+    /** A reply is marked good (up) or bad (down); null takes the mark back. */
+    fun rate(
+        identity: Identity,
+        roomId: UUID,
+        messageId: UUID,
+        rating: String?,
+    ) {
+        val (room, turn) =
+            tx.execute {
+                val room = ownedRoom(identity, roomId)
+                val turn =
+                    repository.rateReply(roomId, messageId, rating)
+                        ?: throw ApiException("message_not_found", HttpStatus.NOT_FOUND, message = "no such reply")
+                room to turn
+            }!!
+        // TRACKING-PLAN 9-3-6: `none` is a rating taken back.
+        events.record(
+            identity.accountId,
+            "server_reply_rated",
+            mapOf(
+                "ai_request_id" to turn.aiRequestId,
+                "room_id" to roomId.toString(),
+                "character_id" to room.characterId.toString(),
+                "turn_id" to turn.turnId.toString(),
+                "rating" to (rating ?: "none"),
+                "model" to turn.model,
+                "prompt_version" to turn.promptVersion,
+            ),
+        )
+    }
 
     // 4-1-6 delete
 
@@ -330,6 +364,46 @@ class ChatService(
         }
     }
 
+    /** The last reply is asked for again: the same turn generates once more from the same input. */
+    fun startRegeneration(
+        identity: Identity,
+        locale: RequestLocale,
+        roomId: UUID,
+    ): TurnStart.Started =
+        try {
+            tx.execute {
+                val room =
+                    repository.lockRoom(roomId)?.takeIf { !it.deleted && it.ownerAccountId == identity.accountId } ?: throw notFound()
+                if (repository.hasGeneratingTurn(roomId)) throw inProgress()
+                // Only a reply that ends the conversation: the room's first message is no turn.
+                val turn =
+                    repository.lastTurn(roomId)
+                        ?: throw ApiException("nothing_to_regenerate", HttpStatus.CONFLICT, message = "no reply to regenerate")
+                val user = repository.findMessage(turn.userMessageId)!!
+                val aiRequestId = UUID.randomUUID().toString()
+                if (!repository.restartTurn(turn.id, aiRequestId, properties.instanceId)) throw inProgress()
+                TurnStart.Started(
+                    turn.id,
+                    roomId,
+                    room.characterId,
+                    user.id,
+                    user.seq,
+                    user.content,
+                    turn.clientMessageId,
+                    aiRequestId,
+                    room.isAdult,
+                    locale.locale,
+                    identity.accountId,
+                    identity.adultMode,
+                    // PAYMENT is not specified yet; a regeneration will be charged as a turn.
+                    "credit",
+                    regeneratedFrom = turn.aiRequestId,
+                )
+            }!!
+        } catch (error: DuplicateKeyException) {
+            throw inProgress()
+        }
+
     /** `server_turn_rejected` (TRACKING-PLAN 8-3-5): refused before any reply was generated. */
     private fun rejected(
         accountId: UUID,
@@ -372,8 +446,13 @@ class ChatService(
                 repository.lockRoom(started.roomId)
                 val turn = repository.lockTurn(started.turnId) ?: return@execute null
                 if (turn.status != "generating" || turn.workerId != properties.instanceId) return@execute null
-                val seq = repository.nextSeq(started.roomId)
-                val id = repository.insertMessage(started.roomId, started.turnId, seq, "assistant", output)
+                val id =
+                    if (turn.assistantMessageId != null) {
+                        repository.replaceReply(started.turnId, output)
+                        turn.assistantMessageId
+                    } else {
+                        repository.insertMessage(started.roomId, started.turnId, repository.nextSeq(started.roomId), "assistant", output)
+                    }
                 repository.completeTurn(started.turnId, id, meta)
                 repository.touchRoom(started.roomId)
                 id
@@ -400,6 +479,7 @@ class ChatService(
                     "generation_ms" to meta.generationMs,
                     "history_count" to sent.historyCount,
                     "has_summary" to sent.hasSummary,
+                    "regenerated_from" to started.regeneratedFrom,
                 ),
             )
         }

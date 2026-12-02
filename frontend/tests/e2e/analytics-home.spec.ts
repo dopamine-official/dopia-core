@@ -52,11 +52,7 @@ async function login(page: Page) {
 /** Clicks the backdrop of the open modal, outside its box. */
 const clickOutside = (page: Page) => page.mouse.click(4, 4);
 
-test("home view, card views and a card click", async ({
-  page,
-  analytics,
-  isMobile,
-}) => {
+test("home view, card views and a card click", async ({ page, analytics }) => {
   // Chat is for members: log in, then count from a fresh home view.
   await home(page);
   await login(page);
@@ -64,11 +60,6 @@ test("home view, card views and a card click", async ({
   analytics.length = 0;
   await home(page);
   await sent(analytics, "home_viewed", { load_result: "loaded", page: "home" });
-  if (!isMobile) {
-    // On a desktop screen the first cards show less than half at the bottom edge.
-    await settle(page);
-    expect(count(analytics, "character_card_viewed")).toBe(0);
-  }
   await card(page, "겨울").scrollIntoViewIfNeeded();
   await card(page, "겨울").click();
   const clicked = await sent(analytics, "character_card_clicked", {
@@ -262,16 +253,16 @@ test("header, footer, profile menu and 404", async ({ page, analytics }) => {
     .selectOption("ko-KR");
   await sent(analytics, "locale_changed", { from: "en-US", to: "ko-KR" });
 
-  const support = page.getByRole("button", { name: "고객센터", exact: true });
-  await support.click();
+  const terms = page.getByRole("button", { name: "이용약관", exact: true });
+  await terms.click();
   await sent(analytics, "footer_link_clicked", {
-    item: "customer_support",
+    item: "terms_of_service",
     page: "home",
   });
   await page.keyboard.press("Escape");
-  await support.click();
+  await terms.click();
   await dialog(page).getByRole("button", { name: "정책 닫기" }).click();
-  await support.click();
+  await terms.click();
   await clickOutside(page);
   await expect(dialog(page)).toHaveCount(0);
   await settle(page);

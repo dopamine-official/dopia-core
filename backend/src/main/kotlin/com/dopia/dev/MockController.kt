@@ -61,7 +61,7 @@ class MockController(
                 ?: throw ApiException.invalidInput(FieldError("provider", "invalid"))
         if (identity.isMember) return accounts.me(identity, locale.region)
         val profile = AccountService.ProviderProfile(provider, "mock-$provider", null, null)
-        val memberId = accounts.completeLogin(profile, identity.accountId, response)
+        val memberId = accounts.completeLogin(profile, identity.accountId, response, locale.locale)
         return accounts.me(Identity(memberId, isGuest = false, adultMode = false), locale.region)
     }
 
@@ -93,7 +93,7 @@ class MockController(
         tx.execute {
             jdbc
                 .sql(
-                    "TRUNCATE chat_turns, chat_summaries, chat_messages, chat_rooms, sessions, account_consents, account_identities, guest_identifiers, accounts",
+                    "TRUNCATE chat_replaced_replies, chat_turns, chat_summaries, chat_messages, chat_rooms, sessions, account_consents, account_identities, guest_identifiers, accounts",
                 ).update()
         }
         events.clear()

@@ -14,6 +14,7 @@ import {
   ageConfig,
   localeNames,
   regionToday,
+  supportContact,
   supportedLocales,
   type Locale,
 } from "@/i18n";
@@ -55,7 +56,10 @@ export function Icon({
     | "trash"
     | "chat"
     | "reset"
+    | "thumb_up"
+    | "thumb_down"
     | "globe"
+    | "flag"
     | "more";
 }) {
   const paths = {
@@ -68,7 +72,12 @@ export function Icon({
     trash: "M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7",
     chat: "M21 11.5a8.5 8.5 0 0 1-8.5 8.5H3l2-5a8.5 8.5 0 1 1 16-3.5Z",
     reset: "M3 10a9 9 0 1 1 2 8M3 3v7h7",
+    thumb_up:
+      "M7 10v11M7 10l4-7a2.5 2.5 0 0 1 2.5 3L13 9h5.5a2 2 0 0 1 2 2.5l-1.6 7.9A2 2 0 0 1 17 21H3V10h4Z",
+    thumb_down:
+      "M17 14V3M17 14l-4 7a2.5 2.5 0 0 1-2.5-3L11 15H5.5a2 2 0 0 1-2-2.5l1.6-7.9A2 2 0 0 1 7 3h14v11h-4Z",
     globe: "M3 12h18M12 3c6 5 6 13 0 18M12 3c-6 5-6 13 0 18",
+    flag: "M5 21V4h11l-2 4 2 4H5",
     more: "",
   };
   return (
@@ -257,7 +266,7 @@ function LoginOptions({
   page: LoginPage | null;
   send: (event: string, properties: EventProperties) => void;
 }) {
-  const { t, changeAccount } = useSession();
+  const { t, locale, changeAccount } = useSession();
   const { returnTo, trigger } = login;
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState(login.error);
@@ -283,7 +292,7 @@ function LoginOptions({
       saveLoginStart(provider, trigger, page);
       // The server starts the provider flow and returns here by redirect.
       window.location.assign(
-        `/api/v1/account/auth/${provider}/start?return_to=${encodeURIComponent(returnTo)}`,
+        `/api/v1/account/auth/${provider}/start?return_to=${encodeURIComponent(returnTo)}&locale=${locale}`,
       );
       return;
     }
@@ -736,7 +745,6 @@ export function Loading({ cards = false }: { cards?: boolean }) {
   );
 }
 const policies = [
-  "customer_support",
   "terms_of_service",
   "privacy_policy",
   "youth_protection_policy",
@@ -764,8 +772,10 @@ export function Footer() {
         ))}
       </div>
       <div className="footer_info">
-        <span>{t("character.footer.company")}</span>
-        <Link href="/preview">{t("common.preview_settings")}</Link>
+        <span>
+          {t("character.footer.contact")}{" "}
+          <a href={`mailto:${supportContact}`}>{supportContact}</a>
+        </span>
       </div>
       {policy && (
         <Modal
@@ -967,6 +977,169 @@ export function AdultVerificationHost() {
   if (!adultVerification) return null;
   return <AdultVerification request={adultVerification} />;
 }
+const BIRTH_MIN = "1900-01-01";
+const BIRTH_PARTS = ["year", "month", "day"] as const;
+const range = (from: number, to: number) =>
+  Array.from({ length: Math.abs(to - from) + 1 }, (_, index) =>
+    String(from + (to < from ? -index : index)),
+  );
+/** One part of the birth date: typed like any text field, or picked from its list. */
+function BirthPart({
+  label,
+  length,
+  options,
+  scrollTo,
+  value,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  length: number;
+  options: string[];
+  /** Option the list opens at while nothing is chosen. */
+  scrollTo: string;
+  value: string;
+  disabled: boolean;
+  onChange: (value: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const chosen = String(Number(value));
+  return (
+    <div
+      className="birth_part"
+      tabIndex={-1}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}
+      onKeyDown={(event) => {
+        if (open && event.key === "Escape") {
+          event.stopPropagation();
+          setOpen(false);
+        }
+      }}
+    >
+      <input
+        inputMode="numeric"
+        maxLength={length}
+        placeholder={label}
+        aria-label={label}
+        value={value}
+        disabled={disabled}
+        onChange={(event) => {
+          const digits = event.target.value.replace(/\D/g, "");
+          onChange(digits);
+          // Filled: move on to the next part.
+          if (digits.length === length)
+            event.target.parentElement?.nextElementSibling
+              ?.querySelector("input")
+              ?.focus();
+        }}
+      />
+      {/* Mouse shortcut only; the input beside it already takes the same value. */}
+      <button
+        type="button"
+        className="birth_toggle"
+        tabIndex={-1}
+        aria-hidden="true"
+        disabled={disabled}
+        onClick={(event) => {
+          // Focus stays inside this part, so leaving it closes the list.
+          event.currentTarget.parentElement?.focus();
+          setOpen(!open);
+        }}
+      >
+        <Icon name="arrow" />
+      </button>
+      {open && (
+        <ul
+          // Keeps focus where it is, so a click on an option is not lost to a blur.
+          onMouseDown={(event) => event.preventDefault()}
+          ref={(list) => {
+            const at = list?.querySelector<HTMLElement>("[data-at]");
+            if (list && at)
+              list.scrollTop = at.offsetTop - list.clientHeight / 2;
+          }}
+        >
+          {options.map((option) => (
+            <li key={option}>
+              <button
+                type="button"
+                tabIndex={-1}
+                data-at={
+                  option === (value ? chosen : scrollTo) ? "" : undefined
+                }
+                className={option === chosen ? "on" : undefined}
+                onClick={() => {
+                  onChange(option);
+                  setOpen(false);
+                }}
+              >
+                {option}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+/** Year, month and day, each typed or picked from its own list. */
+function BirthDateField({
+  max,
+  disabled,
+  onChange,
+}: {
+  max: string;
+  disabled: boolean;
+  /** ISO date, or "" while the parts are not a valid date in range. */
+  onChange: (value: string) => void;
+}) {
+  const { t } = useSession();
+  const [parts, setParts] = useState({ year: "", month: "", day: "" });
+  const update = (next: typeof parts) => {
+    setParts(next);
+    const iso = `${next.year}-${next.month.padStart(2, "0")}-${next.day.padStart(2, "0")}`;
+    const date = new Date(`${iso}T00:00:00Z`);
+    onChange(
+      next.year.length === 4 &&
+        !Number.isNaN(date.getTime()) &&
+        date.toISOString().slice(0, 10) === iso &&
+        iso >= BIRTH_MIN &&
+        iso <= max
+        ? iso
+        : "",
+    );
+  };
+  const thisYear = Number(max.slice(0, 4));
+  const options = {
+    year: range(thisYear, 1900),
+    month: range(1, 12),
+    // Day 0 of the next month is the last day of this one; 31 until both are known.
+    day: range(
+      1,
+      new Date(
+        Date.UTC(Number(parts.year) || 2000, Number(parts.month) || 1, 0),
+      ).getUTCDate(),
+    ),
+  };
+  return (
+    <div className="field birth_date" role="group" aria-labelledby="birth_date">
+      <span id="birth_date">{t("account.adult.birth_date")}</span>
+      {BIRTH_PARTS.map((part) => (
+        <BirthPart
+          key={part}
+          label={t(`account.adult.birth_${part}`)}
+          length={part === "year" ? 4 : 2}
+          options={options[part]}
+          scrollTo={part === "year" ? String(thisYear - 25) : "1"}
+          value={parts[part]}
+          disabled={disabled}
+          onChange={(value) => update({ ...parts, [part]: value })}
+        />
+      ))}
+    </div>
+  );
+}
 function AdultVerification({ request }: { request: AdultVerificationRequest }) {
   const { t, replaceAccount, closeAdultVerification } = useSession();
   const send = useOverlayTrack();
@@ -1066,17 +1239,7 @@ function AdultVerification({ request }: { request: AdultVerificationRequest }) {
             </label>
           ))}
         </fieldset>
-        <label className="field">
-          {t("account.adult.birth_date")}
-          <input
-            type="date"
-            min="1900-01-01"
-            max={today}
-            value={birthDate}
-            disabled={locked}
-            onChange={(event) => setBirthDate(event.target.value)}
-          />
-        </label>
+        <BirthDateField max={today} disabled={locked} onChange={setBirthDate} />
         <p className="field_help">{t("account.adult.irreversible")}</p>
         {(rejected || error) && (
           <p className="inline_error" role="alert">

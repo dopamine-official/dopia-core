@@ -35,6 +35,7 @@ test("profile dialog restores focus and withdrawal returns home", async ({
   await expect(edit).toBeFocused();
 
   await page.getByRole("button", { name: "회원 탈퇴", exact: true }).click();
+  await page.getByRole("dialog").getByRole("checkbox").check();
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "회원 탈퇴", exact: true })
@@ -120,10 +121,6 @@ test("two failed reads show server guidance and a manual retry recovers", async 
   page,
 }) => {
   await home(page);
-  await page.getByRole("link", { name: "미리보기 설정", exact: true }).click();
-  await expect(
-    page.getByRole("heading", { name: "미리보기 설정", exact: true }),
-  ).toBeVisible();
   // Every home read fails until the test releases the server. The dev server
   // runs React StrictMode, whose double mount cancels the first read, so the
   // automatic attempt count is 2 in production and 3 in development.
@@ -145,7 +142,6 @@ test("two failed reads show server guidance and a manual retry recovers", async 
   await page
     .getByRole("combobox", { name: "언어", exact: true })
     .selectOption("en-US");
-  await page.locator(".brand").click();
   await expect(page.locator("main").getByRole("alert")).toHaveText(
     "The server encountered a problem. Please try again shortly.",
   );
@@ -187,10 +183,10 @@ test("profile server validation and upload size errors have distinct guidance", 
   await page.getByLabel("닉네임", { exact: true }).fill("서버 검증 확인");
   await page.getByRole("button", { name: "저장", exact: true }).click();
   await expect(page.getByRole("dialog").getByRole("alert")).toHaveText(
-    "닉네임 입력 조건을 확인해 주세요.",
+    "닉네임은 2~16자의 글자, 숫자, 띄어쓰기, _ - . 만 쓸 수 있어요.",
   );
   await page.getByRole("button", { name: "저장", exact: true }).click();
   await expect(page.getByRole("dialog").getByRole("alert")).toContainText(
-    "2MB",
+    "4MB",
   );
 });

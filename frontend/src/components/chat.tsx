@@ -22,6 +22,7 @@ import { Screen } from "./page";
 import { useMembersOnly, useSession } from "./providers";
 import { ErrorState, Icon, Loading, ProfileMenu } from "./ui";
 import { type RecentChat } from "./recent-chats";
+import { ReportModal } from "./report";
 import { Sidebar, useSidebar } from "./sidebar";
 
 type Pending = { client_message_id: string; content: string };
@@ -76,6 +77,9 @@ function ChatRoom({ roomId }: { roomId: string }) {
   // The model refused and the reply is being asked for again; told only on a live stream.
   const [regenerating, setRegenerating] = useState(false);
   const [error, setError] = useState("");
+  // The last reply is being generated again at this member's request; it is hidden meanwhile.
+  const [redoing, setRedoing] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const [atBottom, setAtBottom] = useState(true);
   const pendingRef = useRef<Pending | null>(saved.pending);
   const draftRef = useRef(saved.draft);
@@ -220,6 +224,7 @@ function ChatRoom({ roomId }: { roomId: string }) {
       !content ||
       content.length > 4000 ||
       sending.current ||
+      redoing ||
       result.data?.generating ||
       !result.data
     )
@@ -328,6 +333,85 @@ function ChatRoom({ roomId }: { roomId: string }) {
       }
     }
   }
+  /** Asks for the last reply again; the reply it replaces stays if this fails. */
+  async function regenerate() {
+    if (sending.current || redoing || !result.data || result.data.generating)
+      return;
+    track("reply_regenerate_clicked", "chat_room", {
+      room_id: roomId,
+      character_id: result.data.character.id,
+    });
+    const room = ["room", account.account_id, roomId];
+    // Also holds off a send and a second click until this one settles.
+    sending.current = true;
+    setRedoing(true);
+    setPartial("");
+    setError("");
+    follow.current = true;
+    const abort = new AbortController();
+    controller.current = abort;
+    let failure = "";
+    try {
+      const response = await request(`/chats/${roomId}/regenerate`, {
+        method: "POST",
+        signal: abort.signal,
+      });
+      await readStream(response, (event) => {
+        if (disposed.current) return;
+        if (event.event === "retrying") setRegenerating(true);
+        else if (event.event === "token") {
+          setRegenerating(false);
+          setPartial((value) => value + event.data.text);
+        } else if (event.event === "completed") setPartial(event.data.content);
+        else if (event.event === "failed") failure = "chat.regenerate_failed";
+      });
+    } catch (error) {
+      if (disposed.current || abort.signal.aborted) return;
+      failure =
+        error instanceof ApiError && error.code === "generation_in_progress"
+          ? "chat.generation_in_progress"
+          : "chat.regenerate_failed";
+    }
+    if (disposed.current) return;
+    // The room is read before the reply is shown again, so the old one never flashes back.
+    await query.invalidateQueries({ queryKey: room });
+    if (disposed.current) return;
+    // Only the stream was lost: the reply is still being written and the room is polled for it.
+    if (query.getQueryData<{ generating: boolean }>(key)?.generating)
+      failure = "";
+    sending.current = false;
+    setRedoing(false);
+    setRegenerating(false);
+    setPartial("");
+    setError(failure);
+    void query.invalidateQueries({ queryKey: ["recent"] });
+  }
+  /** Marks a reply good or bad; the same mark again takes it back. */
+  async function rate(message: Message, mark: "up" | "down") {
+    const rating = message.rating === mark ? null : mark;
+    const put = (value: Message["rating"]) =>
+      query.setQueryData<Room>(key, (room) =>
+        room
+          ? {
+              ...room,
+              messages: room.messages.map((item) =>
+                item.id === message.id ? { ...item, rating: value } : item,
+              ),
+            }
+          : room,
+      );
+    put(rating);
+    try {
+      await request(`/chats/${roomId}/messages/${message.id}/rating`, {
+        method: "PUT",
+        body: JSON.stringify({ rating }),
+      });
+    } catch (error) {
+      if (disposed.current) return;
+      put(message.rating);
+      setError(errorMessageKey(error));
+    }
+  }
   function addAction() {
     const input = textarea.current;
     if (!input) return;
@@ -354,10 +438,24 @@ function ChatRoom({ roomId }: { roomId: string }) {
     sessionStorage.removeItem(pendingKey);
     router.replace("/");
   }
-  const savedMessages =
+  const shown =
     result.data?.messages.filter(
       (message) => message.turn_status !== "failed",
     ) ?? [];
+  // Only a reply that ends the conversation can be asked for again, not the room's first message.
+  const lastReply =
+    shown.at(-1)?.role === "assistant" &&
+    shown.at(-1)?.client_message_id != null
+      ? shown.at(-1)!
+      : null;
+  // A reply being generated again (here or in another tab) is hidden until the new one is in.
+  const savedMessages = shown.filter(
+    (message) =>
+      !(
+        message === lastReply &&
+        (redoing || message.turn_status === "generating")
+      ),
+  );
   // Each message's view of the character's last status window before it.
   const previousStatuses: (string | null)[] = [];
   let lastStatus: string | null = null;
@@ -374,7 +472,7 @@ function ChatRoom({ roomId }: { roomId: string }) {
       message.client_message_id === pending?.client_message_id &&
       message.role === "assistant",
   );
-  const generating = !!pending || !!result.data?.generating;
+  const generating = !!pending || redoing || !!result.data?.generating;
   const sceneImages = result.data?.character.images ?? [];
   const streamingParts = splitSceneImages(
     holdBackSceneImage(visibleWhileStreaming(partial)),
@@ -407,9 +505,27 @@ function ChatRoom({ roomId }: { roomId: string }) {
           )}
         </div>
         <div className="header_actions">
+          {result.data && (
+            <button
+              className="icon_button"
+              aria-label={t("chat.report.open")}
+              title={t("chat.report.open")}
+              onClick={() => setReporting(true)}
+            >
+              <Icon name="flag" />
+            </button>
+          )}
           <ProfileMenu />
         </div>
       </header>
+      {reporting && result.data && (
+        <ReportModal
+          characterId={result.data.character.id}
+          characterName={result.data.character.name}
+          roomId={roomId}
+          onClose={() => setReporting(false)}
+        />
+      )}
       <Sidebar
         state={sidebar}
         currentId={roomId}
@@ -474,6 +590,13 @@ function ChatRoom({ roomId }: { roomId: string }) {
                       ? { images: [] }
                       : { images: sceneImages, saved: true })}
                     onImageLoad={keepBottom}
+                    {...(message === lastReply && !generating
+                      ? {
+                          onRegenerate: () => void regenerate(),
+                          onRate: (mark: "up" | "down") =>
+                            void rate(message, mark),
+                        }
+                      : {})}
                   />
                 ))}
                 {pending && !hasPendingUser && (
@@ -652,6 +775,8 @@ function Bubble({
   images,
   saved,
   onImageLoad,
+  onRegenerate,
+  onRate,
 }: {
   message: Message;
   /** The status window of the character's reply before this one, to mark what changed. */
@@ -661,6 +786,10 @@ function Bubble({
   /** Read from the room, so its picture addresses are the server's (lib/scene-images.ts). */
   saved?: boolean;
   onImageLoad?: () => void;
+  /** Set on the reply that can be asked for again: the button sits on the time's line. */
+  onRegenerate?: () => void;
+  /** Set on the same reply: the member marks it good or bad. */
+  onRate?: (mark: "up" | "down") => void;
 }) {
   const { t } = useSession();
   // Only the character writes a status window; a user's text is shown as typed.
@@ -691,12 +820,41 @@ function Bubble({
           {markStatusChanges(previousStatus, status)}
         </p>
       )}
-      <time dateTime={message.created_at}>
-        {new Intl.DateTimeFormat(locale, {
-          hour: "numeric",
-          minute: "2-digit",
-        }).format(new Date(message.created_at))}
-      </time>
+      <div className="message_meta">
+        <time dateTime={message.created_at}>
+          {new Intl.DateTimeFormat(locale, {
+            hour: "numeric",
+            minute: "2-digit",
+          }).format(new Date(message.created_at))}
+        </time>
+        {(onRate || onRegenerate) && (
+          <span className="reply_actions">
+            {onRate &&
+              (["up", "down"] as const).map((mark) => (
+                <button
+                  key={mark}
+                  type="button"
+                  aria-label={t(`chat.rate_${mark}`)}
+                  title={t(`chat.rate_${mark}`)}
+                  aria-pressed={message.rating === mark}
+                  onClick={() => onRate(mark)}
+                >
+                  <Icon name={`thumb_${mark}`} />
+                </button>
+              ))}
+            {onRegenerate && (
+              <button
+                type="button"
+                aria-label={t("chat.regenerate")}
+                title={t("chat.regenerate")}
+                onClick={onRegenerate}
+              >
+                <Icon name="reset" />
+              </button>
+            )}
+          </span>
+        )}
+      </div>
     </div>
   );
 }

@@ -1,7 +1,8 @@
-import { expect, signIn, test } from "./fixtures";
+import { expect, sent, signIn, test } from "./fixtures";
 
 test("a member asks for the last reply again and it is replaced", async ({
   page,
+  analytics,
 }) => {
   await page.goto("/");
   await signIn(page);
@@ -19,6 +20,11 @@ test("a member asks for the last reply again and it is replaced", async ({
   const first = await replies.last().innerText();
 
   await again.click();
+  // TRACKING-PLAN 6-8.
+  const clicked = await sent(analytics, "reply_regenerate_clicked");
+  expect(clicked.properties.page).toBe("chat_room");
+  expect(page.url()).toContain(String(clicked.properties.room_id));
+  expect(clicked.properties.character_id).toBeTruthy();
   await expect(again).toBeHidden();
   await expect(again).toBeVisible();
   await expect(replies).toHaveCount(2);

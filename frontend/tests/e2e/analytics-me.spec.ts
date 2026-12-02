@@ -170,7 +170,7 @@ test("logout and withdrawal: clicks, cancels and failures", async ({
   // Withdrawing waits for the member to confirm that the credits are lost.
   await expect(confirm).toBeDisabled();
   await dialog(page)
-    .getByLabel("크레딧이 사라지고 환불되지 않는 것을 확인했어요")
+    .getByLabel("크레딧이 소멸되고 환불되지 않는 것을 확인했습니다")
     .check();
   await confirm.click();
   await sent(analytics, "withdraw_confirmed", { page: "me" });

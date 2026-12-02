@@ -24,8 +24,9 @@
     "withdraw": "Delete account",
     "withdraw_notice": "Delete this account’s profile and conversations.",
     "withdraw_title": "Delete your account?",
-    "withdraw_body": "This account and its conversations will be deleted. This cannot be undone.",
-    "withdraw_credits": "All your credits will be lost. Lost credits cannot be used or refunded, and they are not restored if you sign up again.",
+    "withdraw_body": "Your account and conversations will be deleted and cannot be restored.",
+    "withdraw_credits": "All your credits will be lost.",
+    "withdraw_credits_lost": "Lost credits cannot be used or refunded, and they are not restored if you sign up again.",
     "withdraw_credits_confirm": "I understand my credits will be lost and not refunded",
     "nickname_invalid": "Use 2 to 16 letters, numbers, spaces, or _ - . for your nickname."
   },

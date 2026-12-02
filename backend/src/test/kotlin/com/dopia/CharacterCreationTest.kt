@@ -258,7 +258,7 @@ class CharacterCreationTest(
         // CH-BE-14
         assertEquals(mapOf("thumbnail" to "invalid_image"), errors(member.save(emptyMap(), thumbnail = picture(10, 10, "gif"))))
         assertEquals(mapOf("thumbnail" to "invalid_image"), errors(member.save(emptyMap(), thumbnail = picture(300, 200).copyOf(40))))
-        assertEquals(413, member.save(emptyMap(), thumbnail = picture(10, 10) + ByteArray(5 * 1024 * 1024)).statusCode())
+        assertEquals(413, member.save(emptyMap(), thumbnail = picture(10, 10) + ByteArray(4 * 1024 * 1024)).statusCode())
 
         val created = json(member.save(emptyMap(), thumbnail = picture(300, 200, "jpg")))
         val id = created.get("id").asString()

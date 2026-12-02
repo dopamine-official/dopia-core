@@ -67,7 +67,7 @@ data class AppProperties(
 
     /** CHARACTER 6-3. */
     data class Character(
-        val imageMaxBytes: Long = 5L * 1024 * 1024,
+        val imageMaxBytes: Long = 4L * 1024 * 1024,
         /** Width x height a received image may have; checked from the header before decoding. */
         val imageMaxPixels: Long = 25_000_000,
         val thumbnailMaxPx: Int = 1024,

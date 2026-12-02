@@ -150,7 +150,7 @@ function turnStream(turn: engine.Turn, roomId: string) {
     },
   });
 }
-/** A picture of a character as the server takes it: jpeg, png or webp up to 5MB. */
+/** A picture of a character as the server takes it: jpeg, png or webp up to 4MB. */
 async function pictureUrl(
   file: FormDataEntryValue | null,
   field: string,
@@ -160,7 +160,7 @@ async function pictureUrl(
     if (!required) return "";
     throw new ApiError("invalid_input", 422, [{ field, reason: "required" }]);
   }
-  if (file.size > 5 * 1024 * 1024) throw new ApiError("file_too_large", 413);
+  if (file.size > 4 * 1024 * 1024) throw new ApiError("file_too_large", 413);
   if (!["image/png", "image/jpeg", "image/webp"].includes(file.type))
     throw new ApiError("invalid_input", 422, [
       { field, reason: "invalid_image" },

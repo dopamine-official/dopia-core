@@ -38,7 +38,7 @@ class AccountComplianceTest(
 ) {
     private val mapper = ObjectMapper()
     private val base = "http://127.0.0.1:$port"
-    private val consents = """{"items":[{"id":"terms","version":"0.1"},{"id":"privacy","version":"0.1"}]}"""
+    private val consents = """{"items":[{"id":"terms","version":"0.2"},{"id":"privacy","version":"0.1"}]}"""
 
     private inner class Browser {
         val cookies = CookieManager()
@@ -190,7 +190,7 @@ class AccountComplianceTest(
         assertTrue(browser.json("GET", "/account/me").get("consent_required").asBoolean())
         assertEquals(
             422 to "invalid_input",
-            browser.code("POST", "/account/me/consents", """{"items":[{"id":"terms","version":"0.1"}]}"""),
+            browser.code("POST", "/account/me/consents", """{"items":[{"id":"terms","version":"0.2"}]}"""),
         )
         assertEquals(
             422 to "invalid_input",
@@ -205,7 +205,7 @@ class AccountComplianceTest(
             browser.code(
                 "POST",
                 "/account/me/consents",
-                """{"items":[{"id":"unknown","version":"1"},{"id":"terms","version":"0.1"},{"id":"privacy","version":"0.1"}]}""",
+                """{"items":[{"id":"unknown","version":"1"},{"id":"terms","version":"0.2"},{"id":"privacy","version":"0.1"}]}""",
             ),
         )
         assertTrue(browser.json("GET", "/account/me").get("consent_required").asBoolean())
@@ -221,7 +221,7 @@ class AccountComplianceTest(
         val me = browser.json("GET", "/account/me")
         assertEquals(listOf("terms", "privacy"), me.get("consent_items").values().map { it.get("id").asString() })
         assertEquals(
-            "0.1",
+            "0.2",
             me
                 .get("consent_items")
                 .get(0)

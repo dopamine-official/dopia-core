@@ -18,6 +18,7 @@ data class AppProperties(
     val oauth: OAuth = OAuth(),
     val posthog: PostHog = PostHog(),
     val character: Character = Character(),
+    val credits: Credits = Credits(),
 ) {
     data class Cookie(
         val secure: Boolean = true,
@@ -79,6 +80,18 @@ data class AppProperties(
         val adultMinAge: Int = 20,
         /** Accounts that may make characters; see CharacterCreators. */
         val creators: String = "",
+    )
+
+    /** PAYMENT 6-2 and CHAT 6-3. */
+    data class Credits(
+        /** Free credits a new member gets; 0 gives none. */
+        val signup: Int = 1000,
+        /** Free credits one day's attendance gives; 0 gives none. */
+        val attendance: Int = 100,
+        /** Days a free grant lasts. */
+        val freeValidDays: Int = 30,
+        /** Credits one reply costs; 0 charges nothing. */
+        val perTurn: Int = 20,
     )
 
     data class Home(

@@ -34,7 +34,8 @@ services:
   backend:
     image: ghcr.io/dopamine-official/dopia-core-backend:${APP_RELEASE:?}
     environment:
-      - SPRING_PROFILES_ACTIVE=dev
+      # `deployed` turns off the test-only /mock endpoints (login without Google, reset).
+      - SPRING_PROFILES_ACTIVE=dev,deployed
       # 2GB VM: keep the JVM small so it does not push everything into swap.
       - JAVA_TOOL_OPTIONS=-Xmx512m -XX:+UseSerialGC
       - APP_RELEASE=${APP_RELEASE:?}

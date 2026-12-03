@@ -91,7 +91,7 @@ test("a guest is asked to log in for chat; a member chats, edits the profile and
   await page
     .getByRole("button", { name: "겨울 대화 시작", exact: true })
     .click();
-  const login = page.getByRole("dialog", { name: "이야기를 이어가세요" });
+  const login = page.getByRole("dialog", { name: "로그인", exact: true });
   await expect(login).toBeVisible();
   await expect(page).toHaveURL("/");
   await login
@@ -137,7 +137,7 @@ test("a guest is asked to log in for chat; a member chats, edits the profile and
   await page.goto(roomUrl);
   await expect(page).toHaveURL("/");
   await page
-    .getByRole("dialog", { name: "이야기를 이어가세요" })
+    .getByRole("dialog", { name: "로그인", exact: true })
     .getByRole("button", { name: "Google로 로그인", exact: true })
     .click();
   await expect(page).toHaveURL(roomUrl);
@@ -316,7 +316,7 @@ test("SAFE requires login and adult verification without sending a PATCH", async
   await expect(safe).toBeChecked();
   await expect(adult).toHaveCount(0);
   await safe.click();
-  const login = page.getByRole("dialog", { name: "이야기를 이어가세요" });
+  const login = page.getByRole("dialog", { name: "로그인", exact: true });
   await expect(login).toBeVisible();
   await expect(page).toHaveURL("/");
   expect(changes).toEqual([]);

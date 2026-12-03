@@ -1,9 +1,7 @@
 {
   "login": {
-    "title": "讓故事繼續",
-    "description": "登入，繼續屬於你的對話。",
+    "description": "登入後即可使用服務",
     "google": "使用 Google 登入",
-    "note": "預覽模式使用測試帳號，不會連接外部登入服務。",
     "failed": "登入失敗，請再試一次。",
     "button": "登入"
   },
@@ -38,7 +36,11 @@
     "my_characters": "我的角色",
     "create_character": "建立",
     "charge_title": "儲值點數",
-    "charge_placeholder": "[儲值內容]"
+    "charge_placeholder": "很抱歉。 🥺\n付款功能準備中。",
+    "charge_tab_free": "免費儲值",
+    "charge_tab_paid": "付費儲值",
+    "attend": "簽到",
+    "attended": "已簽到"
   },
   "consent": {
     "title": "服務使用同意",

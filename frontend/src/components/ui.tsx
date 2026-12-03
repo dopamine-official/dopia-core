@@ -18,8 +18,9 @@ import {
   supportedLocales,
   type Locale,
 } from "@/i18n";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, readAccount, refreshSession } from "@/lib/api";
+import { z } from "zod";
 import {
   accountIdentitySchema,
   accountSchema,
@@ -245,14 +246,19 @@ export function LoginHost() {
   if (!login) return null;
   return (
     <Modal
-      title={t("account.login.title")}
+      title={t("account.login.button")}
+      // The logo stands where a title would; the name is for screen readers.
+      titleContent={
+        <span className="sr_only">{t("account.login.button")}</span>
+      }
       className="login_modal"
       onClose={(method) => {
         send("login_modal_closed", { trigger: login.trigger, method });
         closeLogin();
       }}
     >
-      <p className="muted">{t("account.login.description")}</p>
+      <p className="brand login_brand">{t("common.brand")}</p>
+      <p className="login_lead">{t("account.login.description")}</p>
       <LoginOptions login={login} page={page} send={send} />
     </Modal>
   );
@@ -329,7 +335,6 @@ function LoginOptions({
           {t(error)}
         </p>
       )}
-      <p className="login_note">{t("account.login.note")}</p>
     </>
   );
 }
@@ -372,11 +377,108 @@ export function useLeave() {
   }
   return { busy, leave };
 }
+const creditsSchema = z.object({
+  balance: z.number(),
+  attendance_credits: z.number(),
+  attended_today: z.boolean(),
+});
+function useCredits() {
+  const { account } = useSession();
+  return useQuery({
+    queryKey: ["credits", account.account_id],
+    queryFn: ({ signal }) => api("/credits", creditsSchema, { signal }),
+    enabled: !account.is_guest,
+  });
+}
+/** The top-up window (PAYMENT WEB 2-2-1): attendance on the free tab, which opens first. */
+function ChargeModal({ onClose }: { onClose: () => void }) {
+  const { t, account, notice } = useSession();
+  const queryClient = useQueryClient();
+  const credits = useCredits();
+  const send = useTrack();
+  const [tab, setTab] = useState<"free" | "paid">("free");
+  const [busy, setBusy] = useState(false);
+  // TRACKING-PLAN 4-32: the profile menu is the only way in so far.
+  const viewed = useRef(false);
+  useEffect(() => {
+    if (viewed.current) return;
+    viewed.current = true;
+    send("charge_modal_viewed", { trigger: "profile_menu" });
+  }, [send]);
+  const methods: Record<CloseReason, "close" | "outside" | "escape"> = {
+    button: "close",
+    outside: "outside",
+    escape: "escape",
+  };
+  const attend = async () => {
+    send("attendance_clicked");
+    setBusy(true);
+    try {
+      const result = await api("/credits/attendance", creditsSchema, {
+        method: "POST",
+      });
+      queryClient.setQueryData(["credits", account.account_id], result);
+      send("attendance_succeeded", { credits: result.attendance_credits });
+    } catch (error) {
+      send("attendance_failed", { code: errorCode(error) });
+      notice(t(errorMessageKey(error)));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal
+      title={t("account.menu.charge_title")}
+      onClose={(reason) => {
+        send("charge_modal_closed", { tab, method: methods[reason] });
+        onClose();
+      }}
+    >
+      <div className="charge_tabs" role="tablist">
+        {(["free", "paid"] as const).map((id) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            className="charge_tab"
+            aria-selected={tab === id}
+            onClick={() => {
+              if (id === tab) return;
+              send("charge_tab_clicked", { tab: id });
+              setTab(id);
+            }}
+          >
+            {t(`account.menu.charge_tab_${id}`)}
+          </button>
+        ))}
+      </div>
+      {tab === "free" ? (
+        <div className="charge_pane" role="tabpanel">
+          <button
+            type="button"
+            className="button primary"
+            disabled={busy || !credits.data || credits.data.attended_today}
+            onClick={() => void attend()}
+          >
+            {credits.data?.attended_today
+              ? t("account.menu.attended")
+              : `${t("account.menu.attend")} +${credits.data?.attendance_credits.toLocaleString() ?? "-"}`}
+          </button>
+        </div>
+      ) : (
+        <div className="charge_pane policy_body" role="tabpanel">
+          {t("account.menu.charge_placeholder")}
+        </div>
+      )}
+    </Modal>
+  );
+}
 export function ProfileMenu() {
   const { t, account } = useSession();
   const send = useTrack();
   const [open, setOpen] = useState(false);
   const [charge, setCharge] = useState(false);
+  const credits = useCredits();
   const { busy: leaving, leave } = useLeave();
   const wrap = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -441,7 +543,8 @@ export function ProfileMenu() {
           <hr />
           <div className="menu_line">
             <span>
-              {t("account.menu.credit")} <strong>-</strong>
+              {t("account.menu.credit")}{" "}
+              <strong>{credits.data?.balance.toLocaleString() ?? "-"}</strong>
             </span>
             <button
               type="button"
@@ -490,16 +593,7 @@ export function ProfileMenu() {
           </button>
         </nav>
       )}
-      {charge && (
-        <Modal
-          title={t("account.menu.charge_title")}
-          onClose={() => setCharge(false)}
-        >
-          <div className="policy_body">
-            {t("account.menu.charge_placeholder")}
-          </div>
-        </Modal>
-      )}
+      {charge && <ChargeModal onClose={() => setCharge(false)} />}
     </div>
   );
 }

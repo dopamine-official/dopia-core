@@ -42,6 +42,8 @@ data class TurnRow(
     val assistantMessageId: UUID?,
     val workerId: String?,
     val errorCode: String?,
+    /** The PAYMENT charge of the generation under way or last finished. */
+    val chargeRef: UUID?,
 )
 
 data class AiMeta(
@@ -110,11 +112,12 @@ class ChatRepository(
                 assistantMessageId = rs.uuid("assistant_message_id"),
                 workerId = rs.getString("worker_id"),
                 errorCode = rs.getString("error_code"),
+                chargeRef = rs.getString("charge_ref")?.let(UUID::fromString),
             )
         }
     private val turnColumns =
         "id, room_id, client_message_id, ai_request_id, status, " +
-            "user_message_id, assistant_message_id, worker_id, error_code"
+            "user_message_id, assistant_message_id, worker_id, error_code, charge_ref"
 
     // Rooms
 
@@ -309,12 +312,14 @@ class ChatRepository(
         turnId: UUID,
         aiRequestId: String,
         workerId: String,
+        chargeRef: UUID?,
     ): Boolean =
         jdbc
             .sql(
                 "UPDATE chat_turns SET status = 'generating', regenerate_request_id = :request, worker_id = :worker, " +
-                    "heartbeat_at = now() WHERE id = :id AND status = 'completed'",
+                    "charge_ref = :charge, refunded_at = NULL, heartbeat_at = now() WHERE id = :id AND status = 'completed'",
             ).param("id", turnId)
+            .param("charge", chargeRef?.toString())
             .param("request", aiRequestId)
             .param("worker", workerId)
             .update() == 1
@@ -395,18 +400,20 @@ class ChatRepository(
         chargeType: String,
         isAdult: Boolean,
         workerId: String,
+        chargeRef: UUID?,
     ): UUID =
         jdbc
             .sql(
                 """
-            INSERT INTO chat_turns (room_id, client_message_id, ai_request_id, status, user_message_id, charge_type, is_adult, worker_id)
-            VALUES (:room, :client, :request, 'generating', :user, :charge, :adult, :worker) RETURNING id
+            INSERT INTO chat_turns (room_id, client_message_id, ai_request_id, status, user_message_id, charge_type, charge_ref, is_adult, worker_id)
+            VALUES (:room, :client, :request, 'generating', :user, :charge, :ref, :adult, :worker) RETURNING id
             """,
             ).param("room", roomId)
             .param("client", clientMessageId)
             .param("request", aiRequestId)
             .param("user", userMessageId)
             .param("charge", chargeType)
+            .param("ref", chargeRef?.toString())
             .param("adult", isAdult)
             .param("worker", workerId)
             .query(UUID::class.java)
@@ -448,7 +455,7 @@ class ChatRepository(
             .param("generation", meta.generationMs)
             .update() == 1
 
-    /** A regeneration that fails leaves the turn completed with the reply it had. */
+    /** A regeneration that fails leaves the turn completed with the reply it had. The caller refunds the charge. */
     fun failTurn(
         turnId: UUID,
         code: String,
@@ -460,6 +467,7 @@ class ChatRepository(
                 status = CASE WHEN assistant_message_id IS NULL THEN 'failed' ELSE 'completed' END,
                 error_code = CASE WHEN assistant_message_id IS NULL THEN :code END,
                 completed_at = CASE WHEN assistant_message_id IS NULL THEN now() ELSE completed_at END,
+                refunded_at = CASE WHEN charge_ref IS NOT NULL THEN now() END,
                 regenerate_request_id = NULL
             WHERE id = :id AND status = 'generating'
             """,
@@ -467,21 +475,22 @@ class ChatRepository(
             .param("code", code)
             .update() == 1
 
-    fun failLostTurns(lostAfterSeconds: Long): List<UUID> =
+    /** Each ended turn with its charge, which the caller refunds in the same transaction. */
+    fun failLostTurns(lostAfterSeconds: Long): List<Pair<UUID, UUID?>> =
         jdbc
             .sql(
                 """
             UPDATE chat_turns SET
                 status = CASE WHEN assistant_message_id IS NULL THEN 'failed' ELSE 'completed' END,
                 error_code = CASE WHEN assistant_message_id IS NULL THEN 'worker_lost' END,
-                completed_at = CASE WHEN assistant_message_id IS NULL THEN now() ELSE completed_at END
+                completed_at = CASE WHEN assistant_message_id IS NULL THEN now() ELSE completed_at END,
+                refunded_at = CASE WHEN charge_ref IS NOT NULL THEN now() END
             WHERE status = 'generating' AND heartbeat_at < now() - make_interval(secs => :seconds)
-            RETURNING id
+            RETURNING id, charge_ref
             """,
             ).param("seconds", lostAfterSeconds)
-            .query(UUID::class.java)
+            .query { rs, _ -> rs.uuid("id")!! to rs.getString("charge_ref")?.let(UUID::fromString) }
             .list()
-            .filterNotNull()
 
     data class TurnFacts(
         val turnId: UUID,

@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import { characters } from "@/mocks/characters";
 import {
   account,
+  attend,
+  balance,
+  credits,
+  regenerate,
   updateProfile,
   guest,
   home,
@@ -54,6 +58,48 @@ const input = (content = "안녕!") => ({
   client_message_id: crypto.randomUUID(),
 });
 describe("account and conversation contracts", () => {
+  it("takes a credit for each reply, gives it back when the reply fails and refuses at zero", () => {
+    const { state, roomId } = setup();
+    expect(balance(state)).toBe(1000);
+    const first = startTurn(state, roomId, input(), "ko-KR", 0);
+    settle(state, first.finishes_at);
+    expect(balance(state)).toBe(980);
+    const again = regenerate(state, roomId, "ko-KR", first.finishes_at);
+    settle(state, again.finishes_at);
+    expect(balance(state)).toBe(960);
+    state.scenario.response = "fail";
+    const failed = startTurn(
+      state,
+      roomId,
+      input(),
+      "ko-KR",
+      again.finishes_at,
+    );
+    expect(balance(state)).toBe(940);
+    settle(state, failed.finishes_at);
+    expect(balance(state)).toBe(960);
+    state.credits![account(state).account_id] = 0;
+    expect(() => startTurn(state, roomId, input(), "ko-KR")).toThrow(
+      "insufficient_credits",
+    );
+    expect(() => regenerate(state, roomId, "ko-KR")).toThrow(
+      "insufficient_credits",
+    );
+    expect(ownedRoom(state, roomId).turns).toHaveLength(2);
+  });
+  it("gives attendance credits once a day and only to members", () => {
+    const { state } = setup();
+    expect(credits(state).attended_today).toBe(false);
+    expect(attend(state)).toEqual({
+      balance: 1100,
+      attendance_credits: 100,
+      attended_today: true,
+    });
+    expect(attend(state).balance).toBe(1100);
+    state.attendance![account(state).account_id] = "2000-01-01";
+    expect(attend(state).balance).toBe(1200);
+    expect(() => attend(visitor())).toThrow("member_required");
+  });
   it("skips a saved room whose character no longer exists", () => {
     const { state, roomId } = setup();
     const gone = openRoom(state, characters[1].id, "ko-KR").room_id;

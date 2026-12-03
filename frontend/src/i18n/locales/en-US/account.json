@@ -1,9 +1,7 @@
 {
   "login": {
-    "title": "Keep your story going",
-    "description": "Sign in to continue your conversations.",
+    "description": "Log in to use the service",
     "google": "Continue with Google",
-    "note": "Preview uses test accounts without connecting to a sign-in service.",
     "failed": "Sign-in failed. Please try again.",
     "button": "Sign in"
   },
@@ -38,7 +36,11 @@
     "my_characters": "My characters",
     "create_character": "Create",
     "charge_title": "Top up credits",
-    "charge_placeholder": "[Top-up content]"
+    "charge_placeholder": "Sorry. 🥺\nPayments are not available yet.",
+    "charge_tab_free": "Free",
+    "charge_tab_paid": "Paid",
+    "attend": "Check in",
+    "attended": "Checked in"
   },
   "consent": {
     "title": "Terms agreement",

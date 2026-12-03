@@ -8,6 +8,7 @@ import com.dopia.common.FieldError
 import com.dopia.common.Identity
 import com.dopia.common.RequestLocale
 import com.dopia.config.AppProperties
+import com.dopia.payment.Credits
 import com.fasterxml.jackson.annotation.JsonInclude
 import org.slf4j.LoggerFactory
 import org.springframework.dao.DuplicateKeyException
@@ -121,6 +122,7 @@ class ChatService(
     private val tx: TransactionTemplate,
     private val events: AppEvents,
     private val properties: AppProperties,
+    private val credits: Credits,
 ) {
     private val log = LoggerFactory.getLogger(ChatService::class.java)
 
@@ -133,6 +135,9 @@ class ChatService(
         } else {
             ApiException("adult_mode_unavailable", HttpStatus.FORBIDDEN, message = "region does not offer adult mode")
         }
+
+    // Refusals recorded as `server_turn_rejected`.
+    private val refusals = setOf("generation_in_progress", "insufficient_credits")
 
     private fun inProgress() = ApiException("generation_in_progress", HttpStatus.CONFLICT, message = "a reply is being generated")
 
@@ -313,8 +318,9 @@ class ChatService(
                     }
                 }
                 if (repository.hasGeneratingTurn(roomId)) throw inProgress()
-                // PAYMENT is not specified yet: no deduction. Only members chat, so every turn is a credit turn.
+                // Only members chat, so every turn is a credit turn.
                 val chargeType = "credit"
+                val chargeId = UUID.randomUUID().takeIf { credits.turnCost > 0 }
                 val seq = repository.nextSeq(roomId)
                 val userMessageId = repository.insertMessage(roomId, null, seq, "user", content)
                 val aiRequestId = UUID.randomUUID().toString()
@@ -327,7 +333,10 @@ class ChatService(
                         chargeType,
                         room.isAdult,
                         properties.instanceId,
+                        chargeId,
                     )
+                // Short of credits: the exception undoes the message and the turn.
+                chargeId?.let { credits.charge(it, identity.accountId, turnId, credits.turnCost) }
                 repository.linkMessageTurn(userMessageId, turnId)
                 repository.touchRoom(roomId)
                 events.note(
@@ -359,7 +368,7 @@ class ChatService(
             characterId?.let { rejected(identity.accountId, roomId, it, "generation_in_progress") }
             throw inProgress()
         } catch (error: ApiException) {
-            if (error.code == "generation_in_progress") characterId?.let { rejected(identity.accountId, roomId, it, error.code) }
+            if (error.code in refusals) characterId?.let { rejected(identity.accountId, roomId, it, error.code) }
             throw error
         }
     }
@@ -369,11 +378,13 @@ class ChatService(
         identity: Identity,
         locale: RequestLocale,
         roomId: UUID,
-    ): TurnStart.Started =
-        try {
+    ): TurnStart.Started {
+        var characterId: UUID? = null
+        return try {
             tx.execute {
                 val room =
                     repository.lockRoom(roomId)?.takeIf { !it.deleted && it.ownerAccountId == identity.accountId } ?: throw notFound()
+                characterId = room.characterId
                 if (repository.hasGeneratingTurn(roomId)) throw inProgress()
                 // Only a reply that ends the conversation: the room's first message is no turn.
                 val turn =
@@ -381,7 +392,10 @@ class ChatService(
                         ?: throw ApiException("nothing_to_regenerate", HttpStatus.CONFLICT, message = "no reply to regenerate")
                 val user = repository.findMessage(turn.userMessageId)!!
                 val aiRequestId = UUID.randomUUID().toString()
-                if (!repository.restartTurn(turn.id, aiRequestId, properties.instanceId)) throw inProgress()
+                // A regeneration costs what a turn costs; the charge is refunded if it fails.
+                val chargeId = UUID.randomUUID().takeIf { credits.turnCost > 0 }
+                if (!repository.restartTurn(turn.id, aiRequestId, properties.instanceId, chargeId)) throw inProgress()
+                chargeId?.let { credits.charge(it, identity.accountId, turn.id, credits.turnCost) }
                 TurnStart.Started(
                     turn.id,
                     roomId,
@@ -395,14 +409,17 @@ class ChatService(
                     locale.locale,
                     identity.accountId,
                     identity.adultMode,
-                    // PAYMENT is not specified yet; a regeneration will be charged as a turn.
                     "credit",
                     regeneratedFrom = turn.aiRequestId,
                 )
             }!!
         } catch (error: DuplicateKeyException) {
             throw inProgress()
+        } catch (error: ApiException) {
+            if (error.code == "insufficient_credits") characterId?.let { rejected(identity.accountId, roomId, it, error.code) }
+            throw error
         }
+    }
 
     /** `server_turn_rejected` (TRACKING-PLAN 8-3-5): refused before any reply was generated. */
     private fun rejected(
@@ -428,7 +445,7 @@ class ChatService(
             tx.execute {
                 val turn = repository.lockTurn(started.turnId) ?: return@execute false
                 if (turn.status != "generating" || turn.workerId != properties.instanceId) return@execute false
-                repository.failTurn(started.turnId, code)
+                repository.failTurn(started.turnId, code).also { if (it) turn.chargeRef?.let(credits::refund) }
             } ?: false
         if (ended) rejected(started.accountId, started.roomId, started.characterId, code)
     }
@@ -492,11 +509,13 @@ class ChatService(
         code: String,
         stage: String,
     ): Boolean {
+        var refunded = false
         val failed =
             tx.execute {
                 val turn = repository.lockTurn(started.turnId) ?: return@execute false
                 if (turn.status != "generating" || turn.workerId != properties.instanceId) return@execute false
-                repository.failTurn(started.turnId, code)
+                refunded = turn.chargeRef != null
+                repository.failTurn(started.turnId, code).also { if (it) turn.chargeRef?.let(credits::refund) }
             } ?: false
         if (failed) {
             turnFailed(
@@ -508,6 +527,7 @@ class ChatService(
                 textLength(started.userInput),
                 code,
                 stage,
+                refunded,
             )
         }
         return failed
@@ -534,9 +554,13 @@ class ChatService(
     @Scheduled(initialDelayString = "PT2S", fixedDelayString = "PT15S")
     fun recoverLostTurns() {
         runCatching {
-            val lost = repository.failLostTurns(properties.turns.lostAfter.seconds)
+            val lost =
+                tx.execute {
+                    repository.failLostTurns(properties.turns.lostAfter.seconds).onEach { (_, charge) -> charge?.let(credits::refund) }
+                }!!
             if (lost.isNotEmpty()) log.warn("marked {} generating turn(s) as worker_lost", lost.size)
-            for (turn in repository.turnFacts(lost)) {
+            val charged = lost.toMap()
+            for (turn in repository.turnFacts(lost.map { it.first })) {
                 turnFailed(
                     turn.ownerAccountId,
                     turn.aiRequestId,
@@ -546,12 +570,13 @@ class ChatService(
                     turn.userMessageLength,
                     "worker_lost",
                     "worker_lost",
+                    charged[turn.turnId] != null,
                 )
             }
         }.onFailure { log.warn("lost turn recovery failed", it) }
     }
 
-    /** `server_turn_failed` (TRACKING-PLAN 8-3-3). PAYMENT is not built, so nothing is refunded yet. */
+    /** `server_turn_failed` (TRACKING-PLAN 8-3-3). */
     private fun turnFailed(
         accountId: UUID,
         aiRequestId: String,
@@ -561,6 +586,7 @@ class ChatService(
         userMessageLength: Int,
         code: String,
         stage: String,
+        refunded: Boolean,
     ) = events.record(
         accountId,
         "server_turn_failed",
@@ -572,7 +598,7 @@ class ChatService(
             "user_message_length" to userMessageLength,
             "error_code" to code,
             "stage" to stage,
-            "refunded" to false,
+            "refunded" to refunded,
         ),
     )
 }

@@ -35,10 +35,10 @@ data class ScenarioRequest(
 
 /**
  * Development helpers the web preview page uses: provider-less login, response scenarios,
- * recent events and a full reset. Only registered with the dev profile.
+ * recent events and a full reset. Only with the dev profile, and never on a deployed server (`deployed` profile, compose.dev.yaml).
  */
 @RestController
-@Profile("dev")
+@Profile("dev & !deployed")
 @RequestMapping("/api/v1/mock")
 class MockController(
     private val accounts: AccountService,
@@ -93,7 +93,7 @@ class MockController(
         tx.execute {
             jdbc
                 .sql(
-                    "TRUNCATE chat_replaced_replies, chat_turns, chat_summaries, chat_messages, chat_rooms, sessions, account_consents, account_identities, guest_identifiers, accounts",
+                    "TRUNCATE credit_charge_parts, credit_charges, credit_grants, chat_replaced_replies, chat_turns, chat_summaries, chat_messages, chat_rooms, sessions, account_consents, account_identities, guest_identifiers, accounts",
                 ).update()
         }
         events.clear()

@@ -27,6 +27,9 @@ class Credits(
 
     private val usable = "remaining > 0 AND (expires_at IS NULL OR expires_at > now())"
 
+    // Charges and refunds lock lots in this one order, so two of them never wait on each other.
+    private val order = "ORDER BY kind = 'paid', expires_at NULLS LAST, created_at, id FOR UPDATE"
+
     /** 4-1-2: the free credits a new member starts with. */
     fun grantSignup(accountId: UUID) {
         if (settings.signup <= 0) return
@@ -58,12 +61,11 @@ class Credits(
         turnId: UUID,
         amount: Int,
     ) {
-        // The row locks put two charges of one account in order.
         val lots =
             jdbc
                 .sql(
                     "SELECT id, remaining FROM credit_grants WHERE account_id = :account AND $usable " +
-                        "ORDER BY kind = 'paid', expires_at NULLS LAST, created_at FOR UPDATE",
+                        order,
                 ).param("account", accountId)
                 .query { rs, _ -> rs.getObject("id", UUID::class.java) to rs.getInt("remaining") }
                 .list()
@@ -104,6 +106,11 @@ class Credits(
                 .param("id", chargeId)
                 .update() == 1
         if (!first) return
+        jdbc
+            .sql("SELECT id FROM credit_grants WHERE id IN (SELECT grant_id FROM credit_charge_parts WHERE charge_id = :id) $order")
+            .param("id", chargeId)
+            .query(UUID::class.java)
+            .list()
         jdbc
             .sql(
                 "UPDATE credit_grants g SET remaining = g.remaining + p.amount " +

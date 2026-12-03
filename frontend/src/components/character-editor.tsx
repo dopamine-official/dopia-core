@@ -20,6 +20,7 @@ import {
 } from "@/lib/contracts";
 import { errorCode } from "@/lib/analytics";
 import { regionConfig } from "@/i18n";
+import { shrinkImage } from "@/lib/shrink-image";
 import { useCreatorOnly, useSession } from "./providers";
 import { Screen, useTrack } from "./page";
 import { ErrorState, Icon, Loading } from "./ui";
@@ -52,6 +53,7 @@ type FieldKey = TextKey | "thumbnail" | "gender" | "age" | "is_adult";
 const ADULT_MIN_AGE = 20;
 const MAX_IMAGES = 100;
 const MAX_BYTES = 4 * 1024 * 1024;
+const UPLOADS_AT_ONCE = 3;
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const LIMITS = Object.fromEntries(
   TEXTS.map(([key, limit]) => [key, limit]),
@@ -570,14 +572,16 @@ function Form({ initial }: { initial: CharacterDetail | null }) {
   }
 
   // ---------- situation images (2-2-5, 4-4-3) ----------
-  function uniqueName(file: File) {
+  function uniqueName(file: File, taken: Set<string>) {
     // Names typed but not saved yet count too: they are saved with the next save.
-    const names = new Set(
-      imagesRef.current.flatMap((image) => [
+    // So do the names of the uploads on their way.
+    const names = new Set([
+      ...taken,
+      ...imagesRef.current.flatMap((image) => [
         image.name,
         (drafts[image.id]?.name ?? image.name).trim(),
       ]),
-    );
+    ]);
     // A file name in another script leaves nothing: the creator names the picture then.
     const stem = imageName(file.name.replace(/\.[^.]+$/, "").trim()) || "image";
     if (!names.has(stem)) return stem;
@@ -589,72 +593,99 @@ function Form({ initial }: { initial: CharacterDetail | null }) {
   }
   async function addFiles(list: FileList | File[] | null) {
     const files = Array.from(list ?? []);
-    // One upload at a time: the screen is locked while one runs.
+    // One batch at a time: the screen is locked while one runs.
     if (!files.length || busyRef.current || queue.current.length) return;
     queue.current.push(...files);
     let added = 0;
     const skipped: string[] = [];
     const skip = (key: string, file: File) =>
       skipped.push(t(`character.create.media.${key}`, { name: file.name }));
-    setUploading({ done: 0, total: queue.current.length });
+    setUploading({ done: 0, total: files.length });
     try {
       // A new character is saved once first, so the pictures have somewhere to go.
       const id = (savedRef.current ?? (await persist("save")))?.id;
       if (!id) return;
       let stop = false;
-      while (queue.current.length && alive.current) {
-        const file = queue.current[0];
-        if (stop || imagesRef.current.length >= MAX_IMAGES) {
+      let left = false;
+      let next = 0;
+      let room = MAX_IMAGES - imagesRef.current.length;
+      // Sent with each picture, so the list keeps the order they were picked in
+      // whichever upload ends first.
+      const base =
+        Math.max(-1, ...imagesRef.current.map((image) => image.position)) + 1;
+      const taken = new Set<string>();
+      const add = async (file: File, index: number) => {
+        if (stop || room <= 0) {
           stop = true;
-          skip("skipped_limit", file);
-        } else if (!IMAGE_TYPES.includes(file.type)) skip("skipped_type", file);
-        else if (file.size > MAX_BYTES) skip("skipped_size", file);
-        else {
-          const upload = (name: string) => {
+          return skip("skipped_limit", file);
+        }
+        if (!IMAGE_TYPES.includes(file.type)) return skip("skipped_type", file);
+        room--;
+        let name = "";
+        try {
+          const sent = await shrinkImage(file);
+          if (sent.size > MAX_BYTES) {
+            room++;
+            return skip("skipped_size", file);
+          }
+          const upload = (as: string) => {
+            name = as;
+            taken.add(as);
             const form = new FormData();
-            form.set("file", file);
-            form.set("name", name);
+            form.set("file", sent);
+            form.set("name", as);
+            form.set("position", String(base + index));
             return api(`/characters/${id}/images`, characterImageSchema, {
               method: "POST",
               body: form,
             });
           };
+          let image: CharacterImage;
           try {
-            let image: CharacterImage;
-            try {
-              image = await upload(uniqueName(file));
-            } catch (error) {
-              // Another tab took the name meanwhile: one more try under the next number.
-              const duplicate = fieldErrors(error).some(
-                (item) => item.field === "name" && item.reason === "duplicate",
-              );
-              if (!duplicate) throw error;
-              image = await upload(
-                clip(uniqueName(file), 37) + `-${imagesRef.current.length + 2}`,
-              );
-            }
-            if (!alive.current) return;
-            putImages([...imagesRef.current, image]);
-            imagesChanged();
-            added++;
+            image = await upload(uniqueName(file, taken));
           } catch (error) {
-            if (!alive.current) return;
-            const code = errorCode(error);
-            if (code === "image_limit_reached") {
-              stop = true;
-              skip("skipped_limit", file);
-            } else if (leaveOn(error)) {
-              queue.current = [];
-              return;
-            } else if (error instanceof ApiError && error.status === 413)
-              skip("skipped_size", file);
-            else if (fieldErrors(error).length) skip("skipped_type", file);
-            else skip("skipped_failed", file);
+            // Another tab took the name meanwhile: one more try under the next number.
+            const duplicate = fieldErrors(error).some(
+              (item) => item.field === "name" && item.reason === "duplicate",
+            );
+            if (!duplicate) throw error;
+            image = await upload(
+              clip(uniqueName(file, taken), 37) + `-${base + index + 2}`,
+            );
           }
+          if (!alive.current) return;
+          putImages(
+            [...imagesRef.current, image].sort(
+              (a, b) => a.position - b.position,
+            ),
+          );
+          imagesChanged();
+          added++;
+        } catch (error) {
+          room++;
+          taken.delete(name);
+          if (!alive.current) return;
+          const code = errorCode(error);
+          if (code === "image_limit_reached") {
+            stop = true;
+            skip("skipped_limit", file);
+          } else if (left || leaveOn(error))
+            // Uploads refused together say so once.
+            left = true;
+          else if (error instanceof ApiError && error.status === 413)
+            skip("skipped_size", file);
+          else if (fieldErrors(error).length) skip("skipped_type", file);
+          else skip("skipped_failed", file);
         }
-        queue.current.shift();
-        setUploading((now) => (now ? { ...now, done: now.done + 1 } : now));
-      }
+      };
+      const worker = async () => {
+        while (next < files.length && alive.current && !left) {
+          const index = next++;
+          await add(files[index], index);
+          setUploading((now) => (now ? { ...now, done: now.done + 1 } : now));
+        }
+      };
+      await Promise.all(Array.from({ length: UPLOADS_AT_ONCE }, worker));
     } finally {
       queue.current = [];
       if (alive.current) {

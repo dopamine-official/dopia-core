@@ -552,17 +552,20 @@ class CharacterRepository(
         name: String,
         description: String,
         imageUrl: String,
+        position: Int? = null,
     ): CharacterImageRow =
         jdbc
             .sql(
                 "INSERT INTO character_images (character_id, name, description, image_url, position) " +
-                    "SELECT :character, :name, :description, :url, coalesce(max(position) + 1, 0) " +
+                    "SELECT :character, :name, :description, :url, " +
+                    "coalesce(CAST(:position AS integer), max(position) + 1, 0) " +
                     "FROM character_images WHERE character_id = :character AND NOT public_copy " +
                     "RETURNING id, name, description, image_url, position",
             ).param("character", characterId)
             .param("name", name)
             .param("description", description)
             .param("url", imageUrl)
+            .param("position", position, java.sql.Types.INTEGER)
             .query(image)
             .single()
 

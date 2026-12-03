@@ -100,7 +100,8 @@ class CharacterController(
         @RequestPart(required = false) file: MultipartFile?,
         @RequestParam(required = false) name: String?,
         @RequestParam(required = false) description: String?,
-    ) = private(editor.addImage(identity, id(characterId), file?.bytes, name, description))
+        @RequestParam(required = false) position: String?,
+    ) = private(editor.addImage(identity, id(characterId), file?.bytes, name, description, position))
 
     @RequiresMember
     @PatchMapping("/characters/{characterId}/images/{imageId}", consumes = [MediaType.APPLICATION_JSON_VALUE])

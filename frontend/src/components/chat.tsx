@@ -138,6 +138,7 @@ function ChatRoom({ roomId }: { roomId: string }) {
     setPending(null);
     setPartial("");
     setRegenerating(false);
+    void query.invalidateQueries({ queryKey: ["credits"] });
     sessionStorage.removeItem(pendingKey);
     if (failed) {
       updateDraft(
@@ -309,7 +310,10 @@ function ChatRoom({ roomId }: { roomId: string }) {
         router.replace("/");
         return;
       }
-      if (error instanceof ApiError && [409, 422, 429].includes(error.status)) {
+      if (
+        error instanceof ApiError &&
+        [402, 409, 422, 429].includes(error.status)
+      ) {
         finishPending(true, message, error.code);
         if (error.status === 409)
           void query.invalidateQueries({ queryKey: key });
@@ -368,8 +372,9 @@ function ChatRoom({ roomId }: { roomId: string }) {
     } catch (error) {
       if (disposed.current || abort.signal.aborted) return;
       failure =
-        error instanceof ApiError && error.code === "generation_in_progress"
-          ? "chat.generation_in_progress"
+        error instanceof ApiError &&
+        ["generation_in_progress", "insufficient_credits"].includes(error.code)
+          ? errorMessageKey(error)
           : "chat.regenerate_failed";
     }
     if (disposed.current) return;
@@ -385,6 +390,7 @@ function ChatRoom({ roomId }: { roomId: string }) {
     setPartial("");
     setError(failure);
     void query.invalidateQueries({ queryKey: ["recent"] });
+    void query.invalidateQueries({ queryKey: ["credits"] });
   }
   /** Marks a reply good or bad; the same mark again takes it back. */
   async function rate(message: Message, mark: "up" | "down") {

@@ -85,7 +85,7 @@ class ServerEventsTest(
                 json(
                     "POST",
                     "/account/me/consents",
-                    """{"items":[{"id":"terms","version":"0.1"},{"id":"privacy","version":"0.1"}]}""",
+                    """{"items":[{"id":"terms","version":"0.2"},{"id":"privacy","version":"0.1"}]}""",
                 )
             }
             return mapper.readTree(response.body())
@@ -176,7 +176,7 @@ class ServerEventsTest(
         val failed = only(member, "server_turn_failed").properties
         assertEquals("mock_response_failed", failed["error_code"])
         assertEquals("before_ai", failed["stage"])
-        assertEquals(false, failed["refunded"])
+        assertEquals(true, failed["refunded"])
         assertEquals(2, failed["user_message_length"])
 
         val next = browser.json("POST", "/account/withdraw").get("account_id").asString()
@@ -270,14 +270,14 @@ class ServerEventsTest(
         assertEquals(true, consented.properties["is_guest"])
         // A consent sets only the consent versions.
         assertEquals(
-            mapOf("consent_terms_version" to "0.1", "consent_privacy_version" to "0.1"),
+            mapOf("consent_terms_version" to "0.2", "consent_privacy_version" to "0.1"),
             consented.person,
         )
         // Agreeing again records nothing new.
         browser.json(
             "POST",
             "/account/me/consents",
-            """{"items":[{"id":"terms","version":"0.1"},{"id":"privacy","version":"0.1"}]}""",
+            """{"items":[{"id":"terms","version":"0.2"},{"id":"privacy","version":"0.1"}]}""",
         )
         only(guest, "server_consents_recorded")
 
@@ -285,7 +285,7 @@ class ServerEventsTest(
         browser.session = token
         // The guest's consents were copied: the member's person has them from the login on.
         val loginPerson = only(member, "server_login_succeeded").person
-        assertEquals("0.1", loginPerson["consent_terms_version"])
+        assertEquals("0.2", loginPerson["consent_terms_version"])
         assertEquals(false, loginPerson["adult_verified"])
 
         val birth = LocalDate.of(1990, 5, 5)

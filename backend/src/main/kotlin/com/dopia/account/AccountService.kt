@@ -74,6 +74,7 @@ class AccountService(
     private val characters: com.dopia.character.CharacterRepository,
     private val creators: com.dopia.character.CharacterCreators,
     private val images: com.dopia.character.ImageProcessor,
+    private val credits: com.dopia.payment.Credits,
 ) {
     private val log = LoggerFactory.getLogger(AccountService::class.java)
     private val headerAccount = "X-Preview-Account"
@@ -428,6 +429,7 @@ class AccountService(
                         isNewMember = true
                         val id = accounts.insertMember(newNickname(locale), profile.email)
                         accounts.upsertIdentity(profile.provider, profile.subject, id)
+                        credits.grantSignup(id)
                         id
                     }
                 accounts.insertSession(memberId, Tokens.sha256(token), properties.session.ttl.seconds)

@@ -18,8 +18,9 @@ import {
   supportedLocales,
   type Locale,
 } from "@/i18n";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, readAccount, refreshSession } from "@/lib/api";
+import { z } from "zod";
 import {
   accountIdentitySchema,
   accountSchema,
@@ -381,6 +382,12 @@ export function ProfileMenu() {
   const send = useTrack();
   const [open, setOpen] = useState(false);
   const [charge, setCharge] = useState(false);
+  const credits = useQuery({
+    queryKey: ["credits", account.account_id],
+    queryFn: ({ signal }) =>
+      api("/credits", z.object({ balance: z.number() }), { signal }),
+    enabled: !account.is_guest,
+  });
   const { busy: leaving, leave } = useLeave();
   const wrap = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -445,7 +452,8 @@ export function ProfileMenu() {
           <hr />
           <div className="menu_line">
             <span>
-              {t("account.menu.credit")} <strong>-</strong>
+              {t("account.menu.credit")}{" "}
+              <strong>{credits.data?.balance.toLocaleString() ?? "-"}</strong>
             </span>
             <button
               type="button"

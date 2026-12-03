@@ -21,6 +21,7 @@
   "delete_title": "要刪除對話嗎？",
   "delete_body": "對話將從列表中移除。再次選擇角色會開始新的對話。",
   "not_found": "找不到對話。",
+  "insufficient_credits": "點數不足。",
   "generation_in_progress": "回覆正在生成中，請等候完成後再傳送。",
   "message_conflict": "傳送資料與既有訊息不同，請確認已還原的內容後重新傳送。",
   "more": "{name} 對話設定",

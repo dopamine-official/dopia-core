@@ -231,6 +231,9 @@ class CreditsTest(
                 .query(String::class.java)
                 .list()
         assertEquals(listOf("free 30"), grants)
+        // TRACKING-PLAN 9-5-1: recorded once, for the request that gave credits.
+        val granted = json(cookie, "GET", "/mock/events").filter { it.get("name").asString() == "server_attendance_granted" }
+        assertEquals(listOf(100), granted.map { it.get("properties").get("credits").asInt() })
 
         // PAY-BE-09: yesterday's attendance does not count for today.
         jdbc

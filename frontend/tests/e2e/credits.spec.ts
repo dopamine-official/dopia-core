@@ -1,4 +1,4 @@
-import { expect, signIn, test } from "./fixtures";
+import { expect, sent, signIn, test } from "./fixtures";
 
 test("the menu shows the credits left, and a member with none cannot send", async ({
   page,
@@ -51,6 +51,7 @@ test("the menu shows the credits left, and a member with none cannot send", asyn
 
 test("the top-up window opens on the free tab, where attendance gives credits once", async ({
   page,
+  analytics,
 }) => {
   await page.goto("/");
   await signIn(page);
@@ -61,13 +62,26 @@ test("the top-up window opens on the free tab, where attendance gives credits on
     "aria-selected",
     "true",
   );
+  await sent(analytics, "charge_modal_viewed", { trigger: "profile_menu" });
   await dialog.getByRole("button", { name: "출석 체크 +100" }).click();
+  await sent(analytics, "attendance_clicked");
+  await sent(analytics, "attendance_succeeded", { credits: 100 });
   await expect(
     dialog.getByRole("button", { name: "출석 완료" }),
   ).toBeDisabled();
   await dialog.getByRole("tab", { name: "유료 충전" }).click();
+  await sent(analytics, "charge_tab_clicked", { tab: "paid" });
+  // The tab already on screen is not a change.
+  await dialog.getByRole("tab", { name: "유료 충전" }).click();
   await expect(dialog).toContainText("결제 기능은 준비중입니다.");
   await page.keyboard.press("Escape");
+  await sent(analytics, "charge_modal_closed", {
+    tab: "paid",
+    method: "escape",
+  });
+  expect(
+    analytics.filter((item) => item.event === "charge_tab_clicked"),
+  ).toHaveLength(1);
   await page.getByRole("button", { name: "내 프로필", exact: true }).click();
   await expect(page.locator("#profile_menu")).toContainText("크레딧 1,100");
 });

@@ -1,6 +1,7 @@
 package com.dopia.payment
 
 import com.dopia.common.ApiException
+import com.dopia.common.AppEvents
 import com.dopia.common.Identity
 import com.dopia.common.RequiresMember
 import com.dopia.config.AppProperties
@@ -50,10 +51,10 @@ class Credits(
 
     private val day = "CAST(%s AT TIME ZONE 'Asia/Taipei' AS date)"
 
-    /** 4-1-7: today's attendance credits, once a day in Taipei; a second request the same day changes nothing. */
-    fun attend(accountId: UUID) {
-        if (settings.attendance <= 0) return
-        jdbc
+    /** 4-1-7: today's attendance credits, once a day in Taipei; a second request the same day changes nothing. True when credits were given. */
+    fun attend(accountId: UUID): Boolean {
+        if (settings.attendance <= 0) return false
+        return jdbc
             .sql(
                 "INSERT INTO credit_grants (account_id, kind, source, amount, remaining, expires_at) " +
                     "VALUES (:account, 'free', 'attendance', :amount, :amount, now() + make_interval(days => :days)) " +
@@ -61,7 +62,7 @@ class Credits(
             ).param("account", accountId)
             .param("amount", settings.attendance)
             .param("days", settings.freeValidDays)
-            .update()
+            .update() == 1
     }
 
     fun attendedToday(accountId: UUID): Boolean =
@@ -159,6 +160,7 @@ data class BalanceResponse(
 @RestController
 class CreditsController(
     private val credits: Credits,
+    private val events: AppEvents,
 ) {
     /** 4-2-2 */
     @GetMapping("/api/v1/credits")
@@ -173,7 +175,9 @@ class CreditsController(
     @RequiresMember
     @PostMapping("/api/v1/credits/attendance")
     fun attend(identity: Identity): BalanceResponse {
-        credits.attend(identity.accountId)
+        if (credits.attend(identity.accountId)) {
+            events.record(identity.accountId, "server_attendance_granted", mapOf("credits" to credits.attendanceCredits))
+        }
         return balance(identity)
     }
 }

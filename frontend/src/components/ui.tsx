@@ -395,23 +395,45 @@ function ChargeModal({ onClose }: { onClose: () => void }) {
   const { t, account, notice } = useSession();
   const queryClient = useQueryClient();
   const credits = useCredits();
+  const send = useTrack();
   const [tab, setTab] = useState<"free" | "paid">("free");
   const [busy, setBusy] = useState(false);
+  // TRACKING-PLAN 4-32: the profile menu is the only way in so far.
+  const viewed = useRef(false);
+  useEffect(() => {
+    if (viewed.current) return;
+    viewed.current = true;
+    send("charge_modal_viewed", { trigger: "profile_menu" });
+  }, [send]);
+  const methods: Record<CloseReason, "close" | "outside" | "escape"> = {
+    button: "close",
+    outside: "outside",
+    escape: "escape",
+  };
   const attend = async () => {
+    send("attendance_clicked");
     setBusy(true);
     try {
-      queryClient.setQueryData(
-        ["credits", account.account_id],
-        await api("/credits/attendance", creditsSchema, { method: "POST" }),
-      );
+      const result = await api("/credits/attendance", creditsSchema, {
+        method: "POST",
+      });
+      queryClient.setQueryData(["credits", account.account_id], result);
+      send("attendance_succeeded", { credits: result.attendance_credits });
     } catch (error) {
+      send("attendance_failed", { code: errorCode(error) });
       notice(t(errorMessageKey(error)));
     } finally {
       setBusy(false);
     }
   };
   return (
-    <Modal title={t("account.menu.charge_title")} onClose={onClose}>
+    <Modal
+      title={t("account.menu.charge_title")}
+      onClose={(reason) => {
+        send("charge_modal_closed", { tab, method: methods[reason] });
+        onClose();
+      }}
+    >
       <div className="charge_tabs" role="tablist">
         {(["free", "paid"] as const).map((id) => (
           <button
@@ -420,7 +442,11 @@ function ChargeModal({ onClose }: { onClose: () => void }) {
             role="tab"
             className="charge_tab"
             aria-selected={tab === id}
-            onClick={() => setTab(id)}
+            onClick={() => {
+              if (id === tab) return;
+              send("charge_tab_clicked", { tab: id });
+              setTab(id);
+            }}
           >
             {t(`account.menu.charge_tab_${id}`)}
           </button>

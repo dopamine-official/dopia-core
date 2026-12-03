@@ -35,10 +35,10 @@ data class ScenarioRequest(
 
 /**
  * Development helpers the web preview page uses: provider-less login, response scenarios,
- * recent events and a full reset. Only registered with the dev profile.
+ * recent events and a full reset. Only with the dev profile, and never on a deployed server (`deployed` profile, compose.dev.yaml).
  */
 @RestController
-@Profile("dev")
+@Profile("dev & !deployed")
 @RequestMapping("/api/v1/mock")
 class MockController(
     private val accounts: AccountService,

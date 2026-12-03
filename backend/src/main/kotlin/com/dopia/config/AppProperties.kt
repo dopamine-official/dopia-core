@@ -82,14 +82,14 @@ data class AppProperties(
         val creators: String = "",
     )
 
-    /** PAYMENT 6-2 and CHAT 6-3. The numbers are placeholders until prices are decided. */
+    /** PAYMENT 6-2 and CHAT 6-3. */
     data class Credits(
         /** Free credits a new member gets; 0 gives none. */
-        val signup: Int = 100,
+        val signup: Int = 1000,
         /** Days a free grant lasts. */
         val freeValidDays: Int = 30,
         /** Credits one reply costs; 0 charges nothing. */
-        val perTurn: Int = 1,
+        val perTurn: Int = 20,
     )
 
     data class Home(

@@ -110,14 +110,14 @@ class CreditsTest(
             .single()
 
     @Test
-    fun `a new member starts with free credits, a turn and a regeneration each cost one and a failure is refunded`() {
+    fun `a new member starts with free credits, a turn and a regeneration each cost twenty and a failure is refunded`() {
         val (guestCookie, guestId) = guest()
         // PAY-BE-02
         assertEquals(0, balance(guestCookie))
         val (member, token) = accounts.loginFresh(guestId)
         val cookie = "session=$token"
         // PAY-BE-01
-        assertEquals(100, balance(cookie))
+        assertEquals(1000, balance(cookie))
         val grant =
             jdbc
                 .sql(
@@ -129,18 +129,18 @@ class CreditsTest(
 
         val room = json(cookie, "POST", "/chats/open", """{"character_id":"$winter"}""").get("room_id").asString()
         assertTrue(send(cookie, room).body().contains("event:completed"))
-        assertEquals(99, balance(cookie))
+        assertEquals(980, balance(cookie))
         assertTrue(call(cookie, "POST", "/chats/$room/regenerate").body().contains("event:completed"))
-        assertEquals(98, balance(cookie))
+        assertEquals(960, balance(cookie))
 
         // BE-08: a regeneration that fails gives its credit back and keeps the reply.
         json(cookie, "PUT", "/mock/scenario", """{"response":"fail","home":"normal"}""")
         assertTrue(call(cookie, "POST", "/chats/$room/regenerate").body().contains("event:failed"))
-        assertEquals(98, balance(cookie))
+        assertEquals(960, balance(cookie))
         // BE-05
         json(cookie, "PUT", "/mock/scenario", """{"response":"fail","home":"normal"}""")
         assertTrue(send(cookie, room).body().contains("event:failed"))
-        assertEquals(98, balance(cookie))
+        assertEquals(960, balance(cookie))
         val failed = json(cookie, "GET", "/mock/events").filter { it.get("name").asString() == "server_turn_failed" }
         assertTrue(failed.isNotEmpty() && failed.all { it.get("properties").get("refunded").asBoolean() })
         assertEquals(

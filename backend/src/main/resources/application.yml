@@ -70,9 +70,9 @@ app:
     # Account IDs that may make characters, separated by commas; * opens it to every member.
     creators: ${CHARACTER_CREATORS:}
   credits:
-    signup: ${CREDITS_SIGNUP:100}
+    signup: ${CREDITS_SIGNUP:1000}
     free_valid_days: ${CREDITS_FREE_VALID_DAYS:30}
-    per_turn: ${CREDITS_PER_TURN:1}
+    per_turn: ${CREDITS_PER_TURN:20}
   posthog:
     # Same variables as chat-ai. A deployment sets only its own key; with both set (a local
     # .env.local) the dev key wins. Without a key nothing is sent.

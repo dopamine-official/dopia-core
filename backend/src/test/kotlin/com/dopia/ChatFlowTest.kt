@@ -88,7 +88,7 @@ class ChatFlowTest(
                 json(
                     "POST",
                     "/account/me/consents",
-                    """{"items":[{"id":"terms","version":"0.1"},{"id":"privacy","version":"0.1"}]}""",
+                    """{"items":[{"id":"terms","version":"0.2"},{"id":"privacy","version":"0.1"}]}""",
                 )
             }
             return mapper.readTree(response.body())

@@ -696,6 +696,27 @@ p {
   overflow: auto;
   white-space: pre-wrap;
 }
+.charge_tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+}
+.charge_tab {
+  flex: 1;
+  padding: 12px;
+  border-bottom: 3px solid transparent;
+  color: #868b87;
+  font-weight: 700;
+}
+.charge_tab[aria-selected="true"] {
+  border-color: var(--green);
+  color: var(--ink);
+}
+.charge_pane {
+  display: flex;
+  flex-direction: column;
+  padding-top: 20px;
+}
 .button {
   display: inline-flex;
   justify-content: center;
@@ -938,8 +959,10 @@ p {
 }
 .toast {
   position: fixed;
-  left: 50%;
-  bottom: 28px;
+  inset: auto auto 28px 50%;
+  margin: 0;
+  border: 0;
+  overflow: visible;
   transform: translate(-50%, 15px);
   opacity: 0;
   pointer-events: none;

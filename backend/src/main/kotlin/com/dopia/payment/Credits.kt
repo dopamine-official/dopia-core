@@ -2,11 +2,13 @@ package com.dopia.payment
 
 import com.dopia.common.ApiException
 import com.dopia.common.Identity
+import com.dopia.common.RequiresMember
 import com.dopia.config.AppProperties
 import org.springframework.http.HttpStatus
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Component
 import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RestController
 import java.util.UUID
 
@@ -42,6 +44,34 @@ class Credits(
             .param("days", settings.freeValidDays)
             .update()
     }
+
+    /** What one day's attendance gives. */
+    val attendanceCredits: Int get() = settings.attendance
+
+    private val day = "CAST(%s AT TIME ZONE 'Asia/Taipei' AS date)"
+
+    /** 4-1-7: today's attendance credits, once a day in Taipei; a second request the same day changes nothing. */
+    fun attend(accountId: UUID) {
+        if (settings.attendance <= 0) return
+        jdbc
+            .sql(
+                "INSERT INTO credit_grants (account_id, kind, source, amount, remaining, expires_at) " +
+                    "VALUES (:account, 'free', 'attendance', :amount, :amount, now() + make_interval(days => :days)) " +
+                    "ON CONFLICT DO NOTHING",
+            ).param("account", accountId)
+            .param("amount", settings.attendance)
+            .param("days", settings.freeValidDays)
+            .update()
+    }
+
+    fun attendedToday(accountId: UUID): Boolean =
+        jdbc
+            .sql(
+                "SELECT EXISTS (SELECT 1 FROM credit_grants WHERE account_id = :account AND source = 'attendance' " +
+                    "AND ${day.format("created_at")} = ${day.format("now()")})",
+            ).param("account", accountId)
+            .query(Boolean::class.java)
+            .single()
 
     /** 4-1-3 */
     fun balance(accountId: UUID): Int =
@@ -122,6 +152,8 @@ class Credits(
 
 data class BalanceResponse(
     val balance: Int,
+    val attendanceCredits: Int,
+    val attendedToday: Boolean,
 )
 
 @RestController
@@ -130,5 +162,18 @@ class CreditsController(
 ) {
     /** 4-2-2 */
     @GetMapping("/api/v1/credits")
-    fun balance(identity: Identity): BalanceResponse = BalanceResponse(credits.balance(identity.accountId))
+    fun balance(identity: Identity): BalanceResponse =
+        BalanceResponse(
+            credits.balance(identity.accountId),
+            credits.attendanceCredits,
+            identity.isMember && credits.attendedToday(identity.accountId),
+        )
+
+    /** 4-2-3 */
+    @RequiresMember
+    @PostMapping("/api/v1/credits/attendance")
+    fun attend(identity: Identity): BalanceResponse {
+        credits.attend(identity.accountId)
+        return balance(identity)
+    }
 }

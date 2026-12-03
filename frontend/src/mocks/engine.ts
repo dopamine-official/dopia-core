@@ -78,6 +78,8 @@ export type State = {
   reports?: { account_id: string; character_id: string }[];
   // Credits left per member; a member starts with SIGNUP_CREDITS.
   credits?: Record<string, number>;
+  // The Taipei date each member last attended on.
+  attendance?: Record<string, string>;
 };
 type Compliance = {
   consents: string[];
@@ -432,6 +434,29 @@ export function balance(state: State) {
   const user = account(state);
   if (user.is_guest) return 0;
   return ((state.credits ??= {})[user.account_id] ??= SIGNUP_CREDITS);
+}
+const ATTENDANCE_CREDITS = 100;
+const taipeiDay = () =>
+  new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Taipei" });
+/** PAYMENT 4-2-2 */
+export function credits(state: State) {
+  const user = account(state);
+  return {
+    balance: balance(state),
+    attendance_credits: ATTENDANCE_CREDITS,
+    attended_today:
+      !user.is_guest && state.attendance?.[user.account_id] === taipeiDay(),
+  };
+}
+/** Attendance gives ATTENDANCE_CREDITS once a day in Taipei (PAYMENT 4-1-7). */
+export function attend(state: State) {
+  const user = account(state);
+  if (user.is_guest) throw new ApiError("member_required", 403);
+  if (!credits(state).attended_today) {
+    state.credits![user.account_id] += ATTENDANCE_CREDITS;
+    (state.attendance ??= {})[user.account_id] = taipeiDay();
+  }
+  return credits(state);
 }
 /** A reply costs TURN_CREDITS, taken before it is generated (PAYMENT 4-1-4). */
 function spend(state: State) {

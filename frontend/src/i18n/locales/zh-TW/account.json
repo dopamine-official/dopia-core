@@ -36,7 +36,11 @@
     "my_characters": "我的角色",
     "create_character": "建立",
     "charge_title": "儲值點數",
-    "charge_placeholder": "很抱歉。 🥺\n付款功能準備中。"
+    "charge_placeholder": "很抱歉。 🥺\n付款功能準備中。",
+    "charge_tab_free": "免費儲值",
+    "charge_tab_paid": "付費儲值",
+    "attend": "簽到",
+    "attended": "已簽到"
   },
   "consent": {
     "title": "服務使用同意",

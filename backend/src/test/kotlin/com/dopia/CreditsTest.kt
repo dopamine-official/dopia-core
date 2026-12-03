@@ -199,4 +199,45 @@ class CreditsTest(
         tx.execute { credits.refund(charge) }
         assertEquals(listOf(2, 5, 5, 9), listOf(sooner, later, paid, expired).map(::remaining))
     }
+
+    @Test
+    fun `attendance gives free credits once a day in Taipei and only to members`() {
+        val (guestCookie, guestId) = guest()
+        // PAY-BE-10
+        val refused = call(guestCookie, "POST", "/credits/attendance")
+        assertEquals(403, refused.statusCode())
+        assertEquals("member_required", mapper.readTree(refused.body()).get("code").asString())
+        assertEquals(false, json(guestCookie, "GET", "/credits").get("attended_today").asBoolean())
+
+        val (member, token) = accounts.loginFresh(guestId)
+        val cookie = "session=$token"
+        val id = UUID.fromString(member)
+        val before = json(cookie, "GET", "/credits")
+        assertEquals(100, before.get("attendance_credits").asInt())
+        assertEquals(false, before.get("attended_today").asBoolean())
+
+        // PAY-BE-08
+        for (attempt in 1..2) {
+            val after = json(cookie, "POST", "/credits/attendance")
+            assertEquals(1100, after.get("balance").asInt())
+            assertEquals(true, after.get("attended_today").asBoolean())
+        }
+        val grants =
+            jdbc
+                .sql(
+                    "SELECT kind || ' ' || date_part('day', expires_at - created_at) FROM credit_grants " +
+                        "WHERE account_id = :id AND source = 'attendance'",
+                ).param("id", id)
+                .query(String::class.java)
+                .list()
+        assertEquals(listOf("free 30"), grants)
+
+        // PAY-BE-09: yesterday's attendance does not count for today.
+        jdbc
+            .sql("UPDATE credit_grants SET created_at = created_at - interval '1 day' WHERE account_id = :id AND source = 'attendance'")
+            .param("id", id)
+            .update()
+        assertEquals(false, json(cookie, "GET", "/credits").get("attended_today").asBoolean())
+        assertEquals(1200, json(cookie, "POST", "/credits/attendance").get("balance").asInt())
+    }
 }

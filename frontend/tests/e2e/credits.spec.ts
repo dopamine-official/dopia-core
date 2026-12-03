@@ -48,3 +48,26 @@ test("the menu shows the credits left, and a member with none cannot send", asyn
   await page.getByRole("button", { name: "답변 다시 생성" }).click();
   await expect(page.locator(".inline_error")).toHaveText("크레딧이 부족해요.");
 });
+
+test("the top-up window opens on the free tab, where attendance gives credits once", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await signIn(page);
+  await page.getByRole("button", { name: "내 프로필", exact: true }).click();
+  await page.getByRole("button", { name: "충전", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "크레딧 충전" });
+  await expect(dialog.getByRole("tab", { name: "무료 충전" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await dialog.getByRole("button", { name: "출석 체크 +100" }).click();
+  await expect(
+    dialog.getByRole("button", { name: "출석 완료" }),
+  ).toBeDisabled();
+  await dialog.getByRole("tab", { name: "유료 충전" }).click();
+  await expect(dialog).toContainText("결제 기능은 준비중입니다.");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "내 프로필", exact: true }).click();
+  await expect(page.locator("#profile_menu")).toContainText("크레딧 1,100");
+});

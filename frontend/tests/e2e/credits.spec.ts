@@ -10,7 +10,7 @@ test("the menu shows the credits left, and a member with none cannot send", asyn
   const profile = page.getByRole("button", { name: "내 프로필", exact: true });
   const menu = page.locator("#profile_menu");
   await profile.click();
-  await expect(menu).toContainText("크레딧 100");
+  await expect(menu).toContainText("크레딧 1,000");
   await page.keyboard.press("Escape");
 
   const input = page.getByLabel("메시지", { exact: true });
@@ -18,7 +18,7 @@ test("the menu shows the credits left, and a member with none cannot send", asyn
   await page.getByRole("button", { name: "메시지 보내기" }).click();
   await expect(page.locator(".message_wrap.assistant")).toHaveCount(2);
   await profile.click();
-  await expect(menu).toContainText("크레딧 99");
+  await expect(menu).toContainText("크레딧 980");
   await page.keyboard.press("Escape");
 
   // The preview keeps its state in the browser: spend everything there.

@@ -58,13 +58,13 @@ const input = (content = "안녕!") => ({
 describe("account and conversation contracts", () => {
   it("takes a credit for each reply, gives it back when the reply fails and refuses at zero", () => {
     const { state, roomId } = setup();
-    expect(balance(state)).toBe(100);
+    expect(balance(state)).toBe(1000);
     const first = startTurn(state, roomId, input(), "ko-KR", 0);
     settle(state, first.finishes_at);
-    expect(balance(state)).toBe(99);
+    expect(balance(state)).toBe(980);
     const again = regenerate(state, roomId, "ko-KR", first.finishes_at);
     settle(state, again.finishes_at);
-    expect(balance(state)).toBe(98);
+    expect(balance(state)).toBe(960);
     state.scenario.response = "fail";
     const failed = startTurn(
       state,
@@ -73,9 +73,9 @@ describe("account and conversation contracts", () => {
       "ko-KR",
       again.finishes_at,
     );
-    expect(balance(state)).toBe(97);
+    expect(balance(state)).toBe(940);
     settle(state, failed.finishes_at);
-    expect(balance(state)).toBe(98);
+    expect(balance(state)).toBe(960);
     state.credits![account(state).account_id] = 0;
     expect(() => startTurn(state, roomId, input(), "ko-KR")).toThrow(
       "insufficient_credits",

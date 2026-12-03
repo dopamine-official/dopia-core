@@ -426,16 +426,18 @@ export function ownedRoom(state: State, roomId: string) {
   if (!room) throw new ApiError("room_not_found", 404);
   return room;
 }
-const SIGNUP_CREDITS = 100;
+const SIGNUP_CREDITS = 1000;
+const TURN_CREDITS = 20;
 export function balance(state: State) {
   const user = account(state);
   if (user.is_guest) return 0;
   return ((state.credits ??= {})[user.account_id] ??= SIGNUP_CREDITS);
 }
-/** One reply costs one credit, taken before it is generated (PAYMENT 4-1-4). */
+/** A reply costs TURN_CREDITS, taken before it is generated (PAYMENT 4-1-4). */
 function spend(state: State) {
-  if (balance(state) < 1) throw new ApiError("insufficient_credits", 402);
-  state.credits![account(state).account_id] -= 1;
+  if (balance(state) < TURN_CREDITS)
+    throw new ApiError("insufficient_credits", 402);
+  state.credits![account(state).account_id] -= TURN_CREDITS;
 }
 /** Chat waits for the required consents, then is for members only (CHAT 4-1-1, 4-1-3). */
 export function chatter(state: State) {
@@ -509,7 +511,7 @@ export function settle(state: State, now = Date.now()) {
       if (turn.behavior === "fail") {
         // A failed reply gives its credit back.
         if (state.credits?.[room.owner_id] !== undefined)
-          state.credits[room.owner_id] += 1;
+          state.credits[room.owner_id] += TURN_CREDITS;
         turn.status = "failed";
         userMessage.turn_status = "failed";
         userMessage.error_code = "mock_response_failed";

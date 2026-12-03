@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { characters } from "@/mocks/characters";
 import {
   account,
+  attend,
   balance,
+  credits,
   regenerate,
   updateProfile,
   guest,
@@ -84,6 +86,19 @@ describe("account and conversation contracts", () => {
       "insufficient_credits",
     );
     expect(ownedRoom(state, roomId).turns).toHaveLength(2);
+  });
+  it("gives attendance credits once a day and only to members", () => {
+    const { state } = setup();
+    expect(credits(state).attended_today).toBe(false);
+    expect(attend(state)).toEqual({
+      balance: 1100,
+      attendance_credits: 100,
+      attended_today: true,
+    });
+    expect(attend(state).balance).toBe(1100);
+    state.attendance![account(state).account_id] = "2000-01-01";
+    expect(attend(state).balance).toBe(1200);
+    expect(() => attend(visitor())).toThrow("member_required");
   });
   it("skips a saved room whose character no longer exists", () => {
     const { state, roomId } = setup();

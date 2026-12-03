@@ -71,6 +71,7 @@ app:
     creators: ${CHARACTER_CREATORS:}
   credits:
     signup: ${CREDITS_SIGNUP:1000}
+    attendance: ${CREDITS_ATTENDANCE:100}
     free_valid_days: ${CREDITS_FREE_VALID_DAYS:30}
     per_turn: ${CREDITS_PER_TURN:20}
   posthog:

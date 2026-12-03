@@ -319,9 +319,11 @@ export const handlers = [
   ),
   http.get(
     "/api/v1/credits",
-    guarded(async (req) =>
-      json({ balance: await run(req, (state) => engine.balance(state)) }),
-    ),
+    guarded(async (req) => json(await run(req, engine.credits))),
+  ),
+  http.post(
+    "/api/v1/credits/attendance",
+    guarded(async (req) => json(await run(req, engine.attend))),
   ),
   http.get(
     "/api/v1/chats/recent",

@@ -696,6 +696,27 @@ p {
   overflow: auto;
   white-space: pre-wrap;
 }
+.charge_tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+}
+.charge_tab {
+  flex: 1;
+  padding: 12px;
+  border-bottom: 3px solid transparent;
+  color: #868b87;
+  font-weight: 700;
+}
+.charge_tab[aria-selected="true"] {
+  border-color: var(--green);
+  color: var(--ink);
+}
+.charge_pane {
+  display: flex;
+  flex-direction: column;
+  padding-top: 20px;
+}
 .button {
   display: inline-flex;
   justify-content: center;

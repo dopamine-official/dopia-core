@@ -36,7 +36,7 @@
     "my_characters": "My characters",
     "create_character": "Create",
     "charge_title": "Top up credits",
-    "charge_placeholder": "[Top-up content]"
+    "charge_placeholder": "Sorry.\nPayments are not available yet."
   },
   "consent": {
     "title": "Terms agreement",

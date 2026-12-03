@@ -182,9 +182,16 @@ export function Providers({ children }: { children: ReactNode }) {
   const accountRef = useRef(account);
   const boot = useRef<Promise<boolean> | null>(null);
   const channel = useRef<BroadcastChannel | null>(null);
+  const toastRef = useRef<HTMLDivElement>(null);
   const notify = useCallback((message: string) => setToast(message), []);
   useEffect(() => {
     if (!toast) return;
+    // Shown again on every message so it lands above a modal opened since the last one.
+    const element = toastRef.current;
+    if (element?.showPopover) {
+      if (element.matches(":popover-open")) element.hidePopover();
+      element.showPopover();
+    }
     const timer = setTimeout(() => setToast(""), 4000);
     return () => clearTimeout(timer);
   }, [toast]);
@@ -412,7 +419,12 @@ export function Providers({ children }: { children: ReactNode }) {
           {children}
         </Context.Provider>
       )}
-      <div className={`toast ${toast ? "visible" : ""}`} role="status">
+      <div
+        ref={toastRef}
+        popover="manual"
+        className={`toast ${toast ? "visible" : ""}`}
+        role="status"
+      >
         {toast}
       </div>
     </QueryClientProvider>

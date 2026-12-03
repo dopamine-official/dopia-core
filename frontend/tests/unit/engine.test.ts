@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { characters } from "@/mocks/characters";
 import {
   account,
+  balance,
+  regenerate,
   updateProfile,
   guest,
   home,
@@ -54,6 +56,35 @@ const input = (content = "안녕!") => ({
   client_message_id: crypto.randomUUID(),
 });
 describe("account and conversation contracts", () => {
+  it("takes a credit for each reply, gives it back when the reply fails and refuses at zero", () => {
+    const { state, roomId } = setup();
+    expect(balance(state)).toBe(100);
+    const first = startTurn(state, roomId, input(), "ko-KR", 0);
+    settle(state, first.finishes_at);
+    expect(balance(state)).toBe(99);
+    const again = regenerate(state, roomId, "ko-KR", first.finishes_at);
+    settle(state, again.finishes_at);
+    expect(balance(state)).toBe(98);
+    state.scenario.response = "fail";
+    const failed = startTurn(
+      state,
+      roomId,
+      input(),
+      "ko-KR",
+      again.finishes_at,
+    );
+    expect(balance(state)).toBe(97);
+    settle(state, failed.finishes_at);
+    expect(balance(state)).toBe(98);
+    state.credits![account(state).account_id] = 0;
+    expect(() => startTurn(state, roomId, input(), "ko-KR")).toThrow(
+      "insufficient_credits",
+    );
+    expect(() => regenerate(state, roomId, "ko-KR")).toThrow(
+      "insufficient_credits",
+    );
+    expect(ownedRoom(state, roomId).turns).toHaveLength(2);
+  });
   it("skips a saved room whose character no longer exists", () => {
     const { state, roomId } = setup();
     const gone = openRoom(state, characters[1].id, "ko-KR").room_id;

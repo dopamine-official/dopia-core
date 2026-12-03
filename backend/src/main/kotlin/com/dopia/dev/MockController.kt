@@ -93,7 +93,7 @@ class MockController(
         tx.execute {
             jdbc
                 .sql(
-                    "TRUNCATE chat_replaced_replies, chat_turns, chat_summaries, chat_messages, chat_rooms, sessions, account_consents, account_identities, guest_identifiers, accounts",
+                    "TRUNCATE credit_charge_parts, credit_charges, credit_grants, chat_replaced_replies, chat_turns, chat_summaries, chat_messages, chat_rooms, sessions, account_consents, account_identities, guest_identifiers, accounts",
                 ).update()
         }
         events.clear()

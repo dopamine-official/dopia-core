@@ -21,6 +21,7 @@
   "delete_title": "Delete this conversation?",
   "delete_body": "This conversation will leave your list. Selecting the character again starts a new one.",
   "not_found": "Conversation not found.",
+  "insufficient_credits": "Not enough credits.",
   "generation_in_progress": "A reply is already being generated. Wait until it finishes before sending.",
   "message_conflict": "This request differs from the existing message. Check the restored text and send it again.",
   "more": "{name} chat settings",

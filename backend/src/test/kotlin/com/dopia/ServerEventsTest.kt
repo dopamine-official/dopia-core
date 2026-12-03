@@ -176,7 +176,7 @@ class ServerEventsTest(
         val failed = only(member, "server_turn_failed").properties
         assertEquals("mock_response_failed", failed["error_code"])
         assertEquals("before_ai", failed["stage"])
-        assertEquals(false, failed["refunded"])
+        assertEquals(true, failed["refunded"])
         assertEquals(2, failed["user_message_length"])
 
         val next = browser.json("POST", "/account/withdraw").get("account_id").asString()

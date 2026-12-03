@@ -76,6 +76,8 @@ export type State = {
   characters?: StoredCharacter[];
   // Who reported which character.
   reports?: { account_id: string; character_id: string }[];
+  // Credits left per member; a member starts with SIGNUP_CREDITS.
+  credits?: Record<string, number>;
 };
 type Compliance = {
   consents: string[];
@@ -424,6 +426,17 @@ export function ownedRoom(state: State, roomId: string) {
   if (!room) throw new ApiError("room_not_found", 404);
   return room;
 }
+const SIGNUP_CREDITS = 100;
+export function balance(state: State) {
+  const user = account(state);
+  if (user.is_guest) return 0;
+  return ((state.credits ??= {})[user.account_id] ??= SIGNUP_CREDITS);
+}
+/** One reply costs one credit, taken before it is generated (PAYMENT 4-1-4). */
+function spend(state: State) {
+  if (balance(state) < 1) throw new ApiError("insufficient_credits", 402);
+  state.credits![account(state).account_id] -= 1;
+}
 /** Chat waits for the required consents, then is for members only (CHAT 4-1-1, 4-1-3). */
 export function chatter(state: State) {
   const user = account(state);
@@ -494,6 +507,9 @@ export function settle(state: State, now = Date.now()) {
         (value) => value.id === turn.user_message_id,
       )!;
       if (turn.behavior === "fail") {
+        // A failed reply gives its credit back.
+        if (state.credits?.[room.owner_id] !== undefined)
+          state.credits[room.owner_id] += 1;
         turn.status = "failed";
         userMessage.turn_status = "failed";
         userMessage.error_code = "mock_response_failed";
@@ -592,6 +608,7 @@ export function startTurn(
   }
   if (room.turns.some((turn) => turn.status === "generating"))
     throw new ApiError("generation_in_progress", 409);
+  spend(state);
   const replies = lookup(state, room.character_id)!.texts[locale].replies;
   const behavior = state.scenario.response;
   if (behavior === "fail" || behavior === "disconnect")
@@ -656,6 +673,7 @@ export function regenerate(
     throw new ApiError("generation_in_progress", 409);
   const turn = room.turns.findLast((value) => value.status === "completed");
   if (!turn) throw new ApiError("nothing_to_regenerate", 409);
+  spend(state);
   const replies = lookup(state, room.character_id)!.texts[locale].replies;
   // The next prepared reply, so the new one reads differently.
   turn.response =

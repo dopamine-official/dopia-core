@@ -443,6 +443,7 @@ function ChargeModal({ onClose }: { onClose: () => void }) {
             className="charge_tab"
             aria-selected={tab === id}
             onClick={() => {
+              if (id === tab) return;
               send("charge_tab_clicked", { tab: id });
               setTab(id);
             }}

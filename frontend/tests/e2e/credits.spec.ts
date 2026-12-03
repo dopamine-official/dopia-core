@@ -71,12 +71,17 @@ test("the top-up window opens on the free tab, where attendance gives credits on
   ).toBeDisabled();
   await dialog.getByRole("tab", { name: "유료 충전" }).click();
   await sent(analytics, "charge_tab_clicked", { tab: "paid" });
+  // The tab already on screen is not a change.
+  await dialog.getByRole("tab", { name: "유료 충전" }).click();
   await expect(dialog).toContainText("결제 기능은 준비중입니다.");
   await page.keyboard.press("Escape");
   await sent(analytics, "charge_modal_closed", {
     tab: "paid",
     method: "escape",
   });
+  expect(
+    analytics.filter((item) => item.event === "charge_tab_clicked"),
+  ).toHaveLength(1);
   await page.getByRole("button", { name: "내 프로필", exact: true }).click();
   await expect(page.locator("#profile_menu")).toContainText("크레딧 1,100");
 });

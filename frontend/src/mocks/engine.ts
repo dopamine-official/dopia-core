@@ -947,22 +947,33 @@ export function checkImage(
 export function addImage(
   state: State,
   characterId: string,
-  input: { name?: string; description?: string; image_url: string },
+  input: {
+    name?: string;
+    description?: string;
+    position?: string;
+    image_url: string;
+  },
 ) {
   const { character, name, description } = checkImage(
     state,
     characterId,
     input,
   );
+  const position =
+    input.position === undefined ? undefined : Number(input.position);
+  if (position !== undefined && !(Number.isInteger(position) && position >= 0))
+    throw invalid(["position", "invalid_value"]);
   const image: StoredImage = {
     id: id(),
     name,
     description,
     image_url: input.image_url,
     position:
+      position ??
       Math.max(-1, ...character.images.map((value) => value.position)) + 1,
   };
   character.images.push(image);
+  character.images.sort((a, b) => a.position - b.position);
   character.updated_at = new Date().toISOString();
   return image;
 }

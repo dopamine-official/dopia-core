@@ -464,10 +464,17 @@ class CharacterEditor(
         file: ByteArray?,
         name: String?,
         description: String?,
+        position: String? = null,
     ): CharacterImageView {
         assertEnabled(identity)
         val cleanName = imageName(name)
         val cleanDescription = imageDescription(description)
+        // Sent by the web so pictures uploaded side by side keep the order they were picked in.
+        val place =
+            position?.let {
+                it.toIntOrNull()?.takeIf { value -> value >= 0 }
+                    ?: throw ApiException.invalidInput(FieldError("position", "invalid_value"))
+            }
         if (file == null || file.isEmpty()) throw ApiException.invalidInput(FieldError("file", "required"))
         val picture = convert(file, "file", processor::picture)
         var uploaded: String? = null
@@ -484,7 +491,7 @@ class CharacterEditor(
                 }
                 if (existing.any { it.name == cleanName }) throw ApiException.invalidInput(FieldError("name", "duplicate"))
                 uploaded = storage.put("characters/$characterId/images/${UUID.randomUUID()}.webp", picture, "image/webp")
-                val row = repository.insertImage(characterId, cleanName, cleanDescription, uploaded!!)
+                val row = repository.insertImage(characterId, cleanName, cleanDescription, uploaded!!, place)
                 repository.touch(characterId)
                 view(row)
             }!!

@@ -468,6 +468,32 @@ class CharacterCreationTest(
     }
 
     @Test
+    fun `a situation image takes the position sent with it`() {
+        val member = Browser().login()
+        val id = json(member.save(mapOf("name" to "겨울"))).get("id").asString()
+
+        fun add(
+            name: String,
+            position: String?,
+        ) = member.multipart(
+            "POST",
+            "/characters/$id/images",
+            listOfNotNull("name" to name, position?.let { "position" to it }).toMap(),
+            mapOf("file" to picture(8, 8)),
+        )
+
+        // CH-BE-50
+        assertEquals(1, json(add("second", "1")).get("position").asInt())
+        assertEquals(0, json(add("first", "0")).get("position").asInt())
+        assertEquals(2, json(add("third", null)).get("position").asInt())
+        listOf("-1", "1.5", "x").forEach { assertEquals(mapOf("position" to "invalid_value"), errors(add("bad", it)), it) }
+        assertEquals(
+            listOf("first", "second", "third"),
+            json(member.send("GET", "/characters/$id")).get("images").toList().map { it.get("name").asString() },
+        )
+    }
+
+    @Test
     fun `images changed on a public character wait for approval while the public ones stay`() {
         val creator = Browser().login()
         val id = creator.submitted()

@@ -500,7 +500,11 @@ export const handlers = [
         const value = form.get(key);
         return typeof value === "string" ? value : undefined;
       };
-      const input = { name: text("name"), description: text("description") };
+      const input = {
+        name: text("name"),
+        description: text("description"),
+        position: text("position"),
+      };
       const characterId = String(params.character_id);
       await run(req, (state) => {
         engine.checkImage(state, characterId, input);

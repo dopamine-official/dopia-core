@@ -411,3 +411,53 @@ test("the situation images of a public character are changed through a revision"
   await expect(item).toContainText("공개");
   await expect(item).toContainText("수정 제출 전");
 });
+
+test("a situation image larger than the server keeps is made smaller before it is sent", async ({
+  page,
+}) => {
+  await member(page);
+  await page.goto("/characters/new");
+  await page.locator("#ce_name").fill("큰 그림");
+  const large = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 3000;
+    canvas.height = 2000;
+    canvas.getContext("2d")!.fillRect(0, 0, 3000, 2000);
+    return canvas.toDataURL("image/png").split(",")[1];
+  });
+  // What each upload carries, read where the page sends it.
+  await page.evaluate(() => {
+    const sent: string[] = [];
+    Object.assign(window, { sent });
+    const real = window.fetch;
+    window.fetch = (input, init) => {
+      const body = init?.body;
+      if (body instanceof FormData && body.get("file") instanceof File) {
+        const file = body.get("file") as File;
+        sent.push(`${file.name} ${file.type} ${body.get("position")}`);
+      }
+      return real(input, init);
+    };
+  });
+  await step(page, "미디어 관리").click();
+  await page.locator(".ce_pane > input[type=file]").setInputFiles([
+    {
+      name: "large.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(large, "base64"),
+    },
+    picture("small.png"),
+  ]);
+  await expect(page.locator(".ce_item")).toHaveCount(2);
+  // The list keeps the picked order whichever upload ends first.
+  const names = page.getByRole("textbox", { name: "이미지 이름" });
+  await expect(names.nth(0)).toHaveValue("large");
+  await expect(names.nth(1)).toHaveValue("small");
+  const sent = await page.evaluate(
+    () => (window as unknown as { sent: string[] }).sent,
+  );
+  expect([...sent].sort()).toEqual([
+    "large.png image/webp 0",
+    "small.png image/png 1",
+  ]);
+});

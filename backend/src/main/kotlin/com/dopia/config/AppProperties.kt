@@ -52,7 +52,7 @@ data class AppProperties(
     data class Ai(
         val mode: String = "stub",
         val baseUrl: String = "http://127.0.0.1:8100",
-        val timeout: Duration = Duration.ofSeconds(90),
+        val timeout: Duration = Duration.ofSeconds(100),
     )
 
     data class Turns(

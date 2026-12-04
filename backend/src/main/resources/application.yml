@@ -59,7 +59,7 @@ app:
   ai:
     mode: ${AI_MODE:stub}
     base_url: ${AI_BASE_URL:http://127.0.0.1:8100}
-    timeout: ${AI_TIMEOUT:90s}
+    timeout: ${AI_TIMEOUT:100s}
   turns:
     max_concurrent: ${TURN_MAX_CONCURRENT:64}
     heartbeat: 5s

@@ -38,7 +38,7 @@ class StubAiClient(
         var firstTokenAt = 0L
         Thread.sleep(300)
         while (System.currentTimeMillis() - started < totalMs) {
-            if (!listener.stillWanted()) throw AiFailure("ai_unavailable", "turn no longer wanted")
+            if (!listener.stillWanted()) throw AiFailure("internal_error", "turn no longer wanted")
             Thread.sleep(65)
             val progress = ((System.currentTimeMillis() - started - 300).toDouble() / (totalMs - 300)).coerceIn(0.0, 1.0)
             val next = (reply.length * progress).toInt()

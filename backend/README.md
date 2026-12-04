@@ -42,7 +42,7 @@ curl http://127.0.0.1:8080/actuator/health
 | `DATABASE_URL` | 없음 | Supabase의 접속 문자열(URI). 있으면 위 셋 대신 사용. 로컬 Mac은 IPv6가 없어 `db.….supabase.co` 직접 주소가 안 되므로 **Session pooler** 주소(`postgres.<ref>@aws-0-<region>.pooler.supabase.com:5432`)를 씁니다 |
 | `STORAGE_DIR`, `STORAGE_PUBLIC_BASE_URL` | `./data/photos`, `/files` | 로컬 디스크 사진 저장소 |
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_BASE_URL` | 없음 | Cloudflare R2 사진 저장소. `R2_BUCKET`이 있으면 디스크 대신 사용 |
-| `AI_MODE`, `AI_BASE_URL`, `AI_TIMEOUT` | `stub`, `http://127.0.0.1:8100`, `90s` | `http`로 바꾸면 `ai/`의 chat-ai를 호출. chat-ai 실행법은 [ai README](../ai/README.md) |
+| `AI_MODE`, `AI_BASE_URL`, `AI_TIMEOUT` | `stub`, `http://127.0.0.1:8100`, `100s` | `http`로 바꾸면 `ai/`의 chat-ai를 호출. chat-ai 실행법은 [ai README](../ai/README.md) |
 | `TURN_MAX_CONCURRENT` | `64` | 동시 생성 한도, 초과 시 503 `server_busy` |
 | `HOME_CACHE_TTL` | `60s` | 홈 목록 캐시 |
 | `REGION_PROFILE` | `development` | region config 프로파일 (`src/main/resources/i18n`) |

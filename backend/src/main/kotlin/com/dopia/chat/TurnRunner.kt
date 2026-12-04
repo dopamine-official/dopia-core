@@ -172,6 +172,8 @@ class TurnRunner(
                 sendStoredFailure(started, stream)
             }
         } catch (error: AiFailure) {
+            // The code alone is stored; the message is the only record of what exactly happened.
+            log.warn("turn {} failed: {} ({})", started.turnId, error.code, error.message)
             if (chat.fail(started, error.code, stage(streaming))) {
                 stream.send("failed", ErrorBody(error.code, error.message, emptyList()))
             } else {
@@ -181,8 +183,8 @@ class TurnRunner(
             log.error("turn {} failed", started.turnId, error)
             // request_id is the same key chat-ai reports under, so both sides of a turn line up.
             posthog.captureException(error, started.accountId, mapOf("request_id" to started.aiRequestId))
-            if (chat.fail(started, "ai_unavailable", stage(streaming))) {
-                stream.send("failed", ErrorBody("ai_unavailable", "ai request failed", emptyList()))
+            if (chat.fail(started, "internal_error", stage(streaming))) {
+                stream.send("failed", ErrorBody("internal_error", "internal error", emptyList()))
             } else {
                 sendStoredFailure(started, stream)
             }

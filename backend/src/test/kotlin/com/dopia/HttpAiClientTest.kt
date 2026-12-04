@@ -65,13 +65,45 @@ class HttpAiClientTest {
         server.start()
     }
 
-    private fun client() =
-        HttpAiClient(
-            AppProperties(
-                ai = AppProperties.Ai(mode = "http", baseUrl = "http://127.0.0.1:${server.address.port}", timeout = Duration.ofSeconds(30)),
-            ),
-            mapper,
-        )
+    private fun client(
+        port: Int = server.address.port,
+        timeout: Duration = Duration.ofSeconds(30),
+    ) = HttpAiClient(AppProperties(ai = AppProperties.Ai(mode = "http", baseUrl = "http://127.0.0.1:$port", timeout = timeout)), mapper)
+
+    /** Answers with [status] and [body], waiting [holdMs] after the headers. */
+    private fun answer(
+        status: Int,
+        body: String,
+        holdMs: Long = 0,
+    ) {
+        server.createContext("/api/v1/chat/turn") { exchange ->
+            exchange.requestBody.readAllBytes()
+            exchange.sendResponseHeaders(status, 0)
+            runCatching {
+                exchange.responseBody.use { out ->
+                    out.flush()
+                    Thread.sleep(holdMs)
+                    out.write(body.toByteArray())
+                }
+            }
+        }
+        server.start()
+    }
+
+    private fun failureCode(client: HttpAiClient = client()): String =
+        assertFailsWith<AiFailure> {
+            client.turn(
+                "req-fail",
+                UUID.randomUUID(),
+                request,
+                UUID.randomUUID(),
+                object : AiTurnListener {
+                    override fun onToken(text: String) {}
+
+                    override fun stillWanted() = true
+                },
+            )
+        }.code
 
     private val request =
         AiTurnRequest(
@@ -244,5 +276,97 @@ class HttpAiClientTest {
         assertTrue(elapsedMs < 1500, "turn() returned after $elapsedMs ms; it read the stream to the end")
         // chat-ai must see the disconnect so it can cancel the provider call.
         assertTrue(serverSawDisconnect.await(3, TimeUnit.SECONDS), "server never saw the connection close")
+    }
+
+    @Test
+    fun `BE-25 a server that cannot be reached is ai_unreachable`() {
+        // A port that was just closed: nothing listens there.
+        val port = java.net.ServerSocket(0).use { it.localPort }
+        assertEquals("ai_unreachable", failureCode(client(port)))
+    }
+
+    @Test
+    fun `BE-25 an error answer without a code is ai_unreachable`() {
+        answer(502, "Bad Gateway")
+        assertEquals("ai_unreachable", failureCode())
+    }
+
+    @Test
+    fun `BE-25 a server silent past the wait limit is ai_timeout`() {
+        answer(200, "event: token\ndata: {\"text\":\"late\"}\n\n", holdMs = 2000)
+        assertEquals("ai_timeout", failureCode(client(timeout = Duration.ofMillis(300))))
+    }
+
+    @Test
+    fun `BE-25 a stream that ends without a terminal event is ai_stream_broken`() {
+        answer(200, "event: token\ndata: {\"text\":\"half\"}\n\n")
+        assertEquals("ai_stream_broken", failureCode())
+    }
+
+    @Test
+    fun `BE-25 a connection lost mid-stream is ai_stream_broken`() {
+        // A raw socket: HttpServer always ends a chunked body properly, a dying chat-ai does not.
+        java.net.ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress()).use { raw ->
+            val serving =
+                Thread.startVirtualThread {
+                    raw.accept().use { socket ->
+                        val input = socket.getInputStream()
+                        val head = StringBuilder()
+                        while (!head.endsWith("\r\n\r\n")) head.append(input.read().toChar())
+                        val length = Regex("(?i)content-length: (\\d+)").find(head)!!.groupValues[1].toInt()
+                        input.readNBytes(length)
+                        val token = "event: token\ndata: {\"text\":\"half\"}\n\n"
+                        socket.getOutputStream().apply {
+                            write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n".toByteArray())
+                            write("${token.length.toString(16)}\r\n$token\r\n".toByteArray())
+                            flush()
+                        }
+                    }
+                }
+            assertEquals("ai_stream_broken", failureCode(client(raw.localPort)))
+            serving.join()
+        }
+    }
+
+    @Test
+    fun `BE-25 an unreadable frame, a failure without a code and an empty reply are ai_bad_response`() {
+        val bodies =
+            listOf(
+                "event: token\ndata: {\"text\":\n\n",
+                "event: failed\ndata: {\"message\":\"no code\"}\n\n",
+                "event: completed\ndata: {\"output\":\"  \",\"meta\":{}}\n\n",
+            )
+        var next = 0
+        server.createContext("/api/v1/chat/turn") { exchange ->
+            exchange.requestBody.readAllBytes()
+            exchange.sendResponseHeaders(200, 0)
+            exchange.responseBody.use { it.write(bodies[next++].toByteArray()) }
+        }
+        server.start()
+        repeat(bodies.size) { assertEquals("ai_bad_response", failureCode(), "body $it") }
+    }
+
+    @Test
+    fun `BE-25 chat-ai's own codes are passed on as they are`() {
+        answer(200, "event: failed\ndata: {\"code\":\"provider_timeout\",\"message\":\"slow\"}\n\n")
+        assertEquals("provider_timeout", failureCode())
+    }
+
+    @Test
+    fun `BE-25 chat-ai's internal_error is ai_internal_error before and inside the stream`() {
+        val answers =
+            listOf(
+                500 to "{\"code\":\"internal_error\",\"message\":\"internal error\"}",
+                200 to "event: failed\ndata: {\"code\":\"internal_error\",\"message\":\"internal error\"}\n\n",
+            )
+        var next = 0
+        server.createContext("/api/v1/chat/turn") { exchange ->
+            exchange.requestBody.readAllBytes()
+            val (status, body) = answers[next++]
+            exchange.sendResponseHeaders(status, 0)
+            exchange.responseBody.use { it.write(body.toByteArray()) }
+        }
+        server.start()
+        repeat(answers.size) { assertEquals("ai_internal_error", failureCode(), "answer $it") }
     }
 }

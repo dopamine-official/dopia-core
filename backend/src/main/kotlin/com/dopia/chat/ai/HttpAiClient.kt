@@ -2,6 +2,7 @@ package com.dopia.chat.ai
 
 import com.dopia.chat.AiMeta
 import com.dopia.config.AppProperties
+import org.slf4j.LoggerFactory
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.http.MediaType
 import org.springframework.http.client.SimpleClientHttpRequestFactory
@@ -22,6 +23,8 @@ class HttpAiClient(
     properties: AppProperties,
     private val mapper: JsonMapper,
 ) : AiClient {
+    private val log = LoggerFactory.getLogger(HttpAiClient::class.java)
+
     // The app's JsonMapper carries the snake_case setting the AI contract requires.
     // SimpleClientHttpRequestFactory's read timeout is a socket timeout, so it also fires when
     // chat-ai goes silent in the middle of a stream; AI_TIMEOUT is the longest silence we accept.
@@ -79,7 +82,9 @@ class HttpAiClient(
                     answered -> "ai_stream_broken"
                     else -> "ai_unreachable"
                 }
-            throw AiFailure(code, error.mostSpecificCause.toString())
+            // The cause names internal hosts and the message goes on to the web, so it stays in the log.
+            log.warn("request {} to chat-ai failed: {} ({})", requestId, code, error.mostSpecificCause.toString())
+            throw AiFailure(code, "ai request failed")
         }
     }
 

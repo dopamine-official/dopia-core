@@ -172,9 +172,9 @@ class TurnRunner(
                 sendStoredFailure(started, stream)
             }
         } catch (error: AiFailure) {
-            // The code alone is stored; the message is the only record of what exactly happened.
-            log.warn("turn {} failed: {} ({})", started.turnId, error.code, error.message)
             if (chat.fail(started, error.code, stage(streaming))) {
+                // The code alone is stored; the message is the only record of what exactly happened.
+                log.warn("turn {} failed: {} ({})", started.turnId, error.code, error.message)
                 stream.send("failed", ErrorBody(error.code, error.message, emptyList()))
             } else {
                 sendStoredFailure(started, stream)

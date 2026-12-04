@@ -90,7 +90,9 @@ class HttpAiClientTest {
         server.start()
     }
 
-    private fun failureCode(client: HttpAiClient = client()): String =
+    private fun failureCode(client: HttpAiClient = client()): String = failure(client).code
+
+    private fun failure(client: HttpAiClient = client()): AiFailure =
         assertFailsWith<AiFailure> {
             client.turn(
                 "req-fail",
@@ -103,7 +105,7 @@ class HttpAiClientTest {
                     override fun stillWanted() = true
                 },
             )
-        }.code
+        }
 
     private val request =
         AiTurnRequest(
@@ -282,7 +284,10 @@ class HttpAiClientTest {
     fun `BE-25 a server that cannot be reached is ai_unreachable`() {
         // A port that was just closed: nothing listens there.
         val port = java.net.ServerSocket(0).use { it.localPort }
-        assertEquals("ai_unreachable", failureCode(client(port)))
+        val failure = failure(client(port))
+        assertEquals("ai_unreachable", failure.code)
+        // The message reaches the web: no exception text, no host.
+        assertEquals("ai request failed", failure.message)
     }
 
     @Test

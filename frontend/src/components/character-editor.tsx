@@ -254,7 +254,12 @@ function Form({ initial }: { initial: CharacterDetail | null }) {
   // Pictures put back as they were leave nothing to submit.
   const imagesTouched = imagesKey(images) !== imagesBase;
   const imageUrl = thumbnail?.url ?? saved?.image_url ?? null;
-  const say = (text: string, error = false) => setLine({ text, error });
+  // The last error said: a draft save that ends with one shows the failure toast.
+  const failure = useRef("");
+  const say = (text: string, error = false) => {
+    failure.current = error ? text : "";
+    setLine({ text, error });
+  };
   const savedAt = () =>
     say(
       t("character.create.saved_at", {
@@ -988,7 +993,14 @@ function Form({ initial }: { initial: CharacterDetail | null }) {
             type="button"
             className="button"
             disabled={busy || !!uploading}
-            onClick={() => void persist("save")}
+            onClick={() => {
+              failure.current = "";
+              void persist("save").then((done) => {
+                if (done) notice(t("character.create.saved"));
+                else if (failure.current)
+                  notice(t("character.create.save_failed_toast"), true);
+              });
+            }}
           >
             {t("character.create.save_draft")}
           </button>

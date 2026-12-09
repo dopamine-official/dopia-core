@@ -58,6 +58,7 @@ test("a member makes a character, adds images, submits, chats with it and delete
   await page.getByRole("button", { name: "임시 저장", exact: true }).click();
   await expect(page).toHaveURL(/\/characters\/[\da-f-]{36}\/edit$/);
   await expect(line(page)).toContainText("저장됨");
+  await expect(page.locator(".toast")).toHaveText("✅ 저장했어요.");
 
   // A submit with gaps goes to the first one and sends nothing.
   await step(page, "등록").click();
@@ -142,6 +143,7 @@ test("a member makes a character, adds images, submits, chats with it and delete
   await page.locator("#ce_name").fill("");
   await page.getByRole("button", { name: "임시 저장", exact: true }).click();
   await expect(line(page)).toContainText("저장하지 못했어요");
+  await expect(page.locator(".toast")).toHaveText("저장에 실패했어요.");
   await page.locator("#ce_name").fill("눈 내리는 도시");
   await step(page, "미디어 관리").click();
   const reviewNames = page.getByRole("textbox", { name: "이미지 이름" });

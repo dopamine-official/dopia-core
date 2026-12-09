@@ -112,4 +112,30 @@ describe("scene images", () => {
     expect(holdBackSceneImage("하나\n{{ IMG :복")).toBe("하나");
     expect(holdBackSceneImage("{a}")).toBe("{a}");
   });
+  it("shows one picture of a bundle, the one the server saves for that user message", () => {
+    const bundle = ["a", "b", "c"].map((file) => ({
+      name: "smile",
+      image_url: `/${file}.webp`,
+    }));
+    // "m1" adds up to 158 and "smile" to 538: 696 % 3 is 0, and one more is 1.
+    expect(splitSceneImages("{{img::Smile}}", bundle, false, "m1")).toEqual([
+      picture("smile", "/a.webp"),
+    ]);
+    expect(splitSceneImages("{{img::smile}}", bundle, false, "m2")).toEqual([
+      picture("smile", "/b.webp"),
+    ]);
+    // A second tag for the bundle is left out, whichever picture it would show.
+    expect(
+      splitSceneImages(
+        "{{img::smile}}\n하나\n{{img::/c.webp}}",
+        bundle,
+        false,
+        "m1",
+      ),
+    ).toEqual([picture("smile", "/a.webp"), text("하나")]);
+    // Saved, the address the server chose is what is shown.
+    expect(splitSceneImages("{{img::/c.webp}}", bundle, true)).toEqual([
+      picture("smile", "/c.webp"),
+    ]);
+  });
 });

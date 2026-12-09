@@ -89,7 +89,8 @@ fun CharacterRow.with(revision: RevisionRow?): CharacterRow =
 
 data class CharacterImageRow(
     val id: UUID,
-    val name: String,
+    /** The bundle the picture is in; null when it is in none. */
+    val name: String?,
     val description: String,
     val imageUrl: String,
     val position: Int,
@@ -259,12 +260,15 @@ class CharacterRepository(
                 .associateBy { it.id }
         }
 
-    /** How many situation images others see of each character: the public copies while a change waits. */
+    /**
+     * How many situation images others see of each character: the public copies while a change
+     * waits, and only the pictures in a bundle, as a chat shows no other.
+     */
     fun publicImageCounts(): Map<UUID, Int> =
         jdbc
             .sql(
                 "SELECT i.character_id, count(*) FROM character_images i JOIN characters c ON c.id = i.character_id " +
-                    "WHERE i.public_copy = c.has_image_revision GROUP BY i.character_id",
+                    "WHERE i.public_copy = c.has_image_revision AND i.name IS NOT NULL GROUP BY i.character_id",
             ).query { rs, _ -> rs.getObject(1, UUID::class.java) to rs.getInt(2) }
             .list()
             .toMap()
@@ -547,23 +551,20 @@ class CharacterRepository(
             .optional()
             .orElse(null)
 
+    /** A new picture is in no bundle: it has no name. */
     fun insertImage(
         characterId: UUID,
-        name: String,
-        description: String,
         imageUrl: String,
         position: Int? = null,
     ): CharacterImageRow =
         jdbc
             .sql(
                 "INSERT INTO character_images (character_id, name, description, image_url, position) " +
-                    "SELECT :character, :name, :description, :url, " +
+                    "SELECT :character, NULL, '', :url, " +
                     "coalesce(CAST(:position AS integer), max(position) + 1, 0) " +
                     "FROM character_images WHERE character_id = :character AND NOT public_copy " +
                     "RETURNING id, name, description, image_url, position",
             ).param("character", characterId)
-            .param("name", name)
-            .param("description", description)
             .param("url", imageUrl)
             .param("position", position, java.sql.Types.INTEGER)
             .query(image)
@@ -571,14 +572,32 @@ class CharacterRepository(
 
     fun updateImage(
         imageId: UUID,
-        name: String,
+        name: String?,
         description: String,
     ) {
         jdbc
             .sql("UPDATE character_images SET name = :name, description = :description WHERE id = :id")
-            .param("name", name)
+            .param("name", name, java.sql.Types.VARCHAR)
             .param("description", description)
             .param("id", imageId)
+            .update()
+    }
+
+    /** Renames a bundle or changes its description: every picture of it at once. */
+    fun updateBundle(
+        characterId: UUID,
+        bundle: String,
+        name: String,
+        description: String,
+    ) {
+        jdbc
+            .sql(
+                "UPDATE character_images SET name = :name, description = :description " +
+                    "WHERE character_id = :character AND NOT public_copy AND name = :bundle",
+            ).param("name", name)
+            .param("description", description)
+            .param("character", characterId)
+            .param("bundle", bundle)
             .update()
     }
 

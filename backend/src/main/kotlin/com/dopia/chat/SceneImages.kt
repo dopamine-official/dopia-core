@@ -26,22 +26,36 @@ object SceneImages {
             .trim()
 
     /**
-     * What is saved and shown: each name becomes the picture's address. A name the character
-     * does not have, and a second tag for a picture already in this reply, are taken out.
+     * Which picture of a bundle a turn shows. The web shows the same one while the reply is
+     * still arriving, so both count the same way from what both know: the character codes of
+     * the user message's id and of the name, added up (CHAT 4-1-3).
+     */
+    fun pick(
+        images: List<ChatImage>,
+        name: String,
+        seed: String,
+    ): ChatImage = images[(seed.sumOf { it.code } + name.sumOf { it.code }) % images.size]
+
+    /**
+     * What is saved and shown: each name becomes the address of a picture under that name. A
+     * name the character does not have, and a second tag for a name already in this reply, are
+     * taken out. [seed] is the id of the turn's user message.
      */
     fun toStored(
         output: String,
         images: List<ChatImage>,
+        seed: String,
     ): String {
-        // The model may change the case of a name; it is still that picture.
-        val byName = images.associateBy { it.name.trim().lowercase() }
-        val urls = images.map { it.imageUrl }.toSet()
+        // The model may change the case of a name; it is still that bundle.
+        val byName = images.groupBy { it.name.trim().lowercase() }
+        val byUrl = images.associateBy { it.imageUrl }
         val used = mutableSetOf<String>()
         val stored =
             rewrite(output) { value ->
+                val name = value.lowercase()
                 // A model that has seen an address in an earlier reply may write one back.
-                val url = byName[value.lowercase()]?.imageUrl ?: value.takeIf { it in urls }
-                url?.takeIf(used::add)
+                val image = byName[name]?.let { pick(it, name, seed) } ?: byUrl[value]
+                image?.takeIf { used.add(it.name.trim().lowercase()) }?.imageUrl
             }
         // A reply that was nothing but tags we took out is kept as written; the web hides them.
         return stored.ifEmpty { output }

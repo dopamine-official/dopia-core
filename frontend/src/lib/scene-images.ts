@@ -35,16 +35,29 @@ function tidy(text: string) {
  * [saved] is for a reply read from the room: the server put the addresses there, so one is
  * shown even when the character no longer lists it. A reply still arriving comes from the
  * model, and an address in it is shown only when it is one of this character's.
+ *
+ * Pictures with one name are a bundle, and a reply shows one of them. The server saves the one
+ * it counts from the id of the turn's user message and the name; [seed] is that id, so a reply
+ * still arriving shows the picture that will be saved (CHAT web 4-1).
  */
 export function splitSceneImages(
   body: string,
   images: SceneImage[],
   saved = false,
+  seed = "",
 ): ScenePart[] {
-  // The model may change the case of a name; it is still that picture.
-  const byName = new Map(
-    images.map((image) => [image.name.trim().toLowerCase(), image]),
-  );
+  // The model may change the case of a name; it is still that bundle.
+  const byName = new Map<string, SceneImage[]>();
+  for (const image of images) {
+    const name = image.name.trim().toLowerCase();
+    byName.set(name, [...(byName.get(name) ?? []), image]);
+  }
+  const codes = (text: string) =>
+    [...text].reduce((sum, char) => sum + char.charCodeAt(0), 0);
+  const pick = (name: string) => {
+    const bundle = byName.get(name);
+    return bundle?.[(codes(seed) + codes(name)) % bundle.length];
+  };
   const byUrl = new Map(images.map((image) => [image.image_url, image]));
   const shown = new Set<string>();
   const parts: ScenePart[] = [];
@@ -61,11 +74,13 @@ export function splitSceneImages(
     const value = match[1];
     const address = saved && /^(?:https?:\/\/|\/)/.test(value);
     const image =
-      byName.get(value.toLowerCase()) ??
+      pick(value.toLowerCase()) ??
       byUrl.get(value) ??
       (address ? { name: "", image_url: value } : undefined);
-    if (!image || shown.has(image.image_url)) continue;
-    shown.add(image.image_url);
+    // A bundle is shown once in a reply, whichever of its pictures a tag would show.
+    const key = image?.name.trim().toLowerCase() || image?.image_url;
+    if (!image || !key || shown.has(key)) continue;
+    shown.add(key);
     flush();
     parts.push({ type: "image", name: image.name, image_url: image.image_url });
   }

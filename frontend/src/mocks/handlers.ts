@@ -496,23 +496,18 @@ export const handlers = [
     "/api/v1/characters/:character_id/images",
     guarded(async (req, params) => {
       const form = await req.formData();
-      const text = (key: string) => {
-        const value = form.get(key);
-        return typeof value === "string" ? value : undefined;
-      };
-      const input = {
-        name: text("name"),
-        description: text("description"),
-        position: text("position"),
-      };
+      const position = form.get("position");
       const characterId = String(params.character_id);
       await run(req, (state) => {
-        engine.checkImage(state, characterId, input);
+        engine.checkImage(state, characterId);
       });
       const image_url = await pictureUrl(form.get("file"), "file", true);
       return json(
         await run(req, (state) =>
-          engine.addImage(state, characterId, { ...input, image_url }),
+          engine.addImage(state, characterId, {
+            position: typeof position === "string" ? position : undefined,
+            image_url,
+          }),
         ),
       );
     }),
@@ -522,7 +517,7 @@ export const handlers = [
     guarded(async (req, params) => {
       const input = z
         .object({
-          name: z.string().optional(),
+          name: z.string().nullable(),
           description: z.string().optional(),
         })
         .parse(await req.json());
@@ -532,6 +527,27 @@ export const handlers = [
             state,
             String(params.character_id),
             String(params.image_id),
+            input,
+          ),
+        ),
+      );
+    }),
+  ),
+  http.patch(
+    "/api/v1/characters/:character_id/image-bundles/:name",
+    guarded(async (req, params) => {
+      const input = z
+        .object({
+          name: z.string().optional(),
+          description: z.string().optional(),
+        })
+        .parse(await req.json());
+      return json(
+        await run(req, (state) =>
+          engine.updateBundle(
+            state,
+            String(params.character_id),
+            String(params.name),
             input,
           ),
         ),

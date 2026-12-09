@@ -372,51 +372,102 @@ class CharacterCreationTest(
         assertEquals(null, off.statusWindow)
     }
 
+    /** Uploads a picture and puts it in the bundle [name], as the web does in two requests. */
+    private fun bundled(
+        member: Browser,
+        id: String,
+        name: String,
+        position: String? = null,
+    ) = json(
+        member.multipart(
+            "POST",
+            "/characters/$id/images",
+            listOfNotNull(position?.let { "position" to it }).toMap(),
+            mapOf("file" to picture(8, 8)),
+        ),
+    ).let { added ->
+        json(
+            member.send(
+                "PATCH",
+                "/characters/$id/images/${added.get("id").asString()}",
+                """{"name":"$name"}""".toByteArray(),
+                "application/json",
+            ),
+        )
+    }
+
     @Test
-    fun `situation images are added, renamed and removed while the character is a draft`() {
+    fun `situation images are added, put in bundles and removed while the character is a draft`() {
         val member = Browser().login()
         val id = json(member.save(mapOf("name" to "겨울"))).get("id").asString()
 
-        fun add(
-            name: String?,
-            bytes: ByteArray = picture(3000, 2000),
-        ) = member.multipart("POST", "/characters/$id/images", listOfNotNull(name?.let { "name" to it }).toMap(), mapOf("file" to bytes))
+        fun add(bytes: ByteArray = picture(3000, 2000)) =
+            member.multipart(
+                "POST",
+                "/characters/$id/images",
+                emptyMap(),
+                mapOf("file" to bytes),
+            )
 
-        // CH-BE-32
-        assertEquals(mapOf("name" to "required"), errors(add(null)))
-        assertEquals(mapOf("name" to "too_long"), errors(add("a".repeat(41))))
-        // English letters, digits, _ and - only; a space becomes _.
-        listOf("눈길", "sn{ow}", "snow!").forEach { assertEquals(mapOf("name" to "invalid_value"), errors(add(it)), it) }
-        val spaced = json(add(" snow path "))
-        assertEquals("snow_path", spaced.get("name").asString())
-        member.send("DELETE", "/characters/$id/images/${spaced.get("id").asString()}")
-        assertEquals(mapOf("file" to "invalid_image"), errors(add("gif", picture(10, 10, "gif"))))
-        val first = json(add("snow"))
+        fun patch(
+            image: String,
+            body: String,
+        ) = member.send("PATCH", "/characters/$id/images/$image", body.toByteArray(), "application/json")
+
+        fun bundle(
+            name: String,
+            body: String,
+        ) = member.send("PATCH", "/characters/$id/image-bundles/$name", body.toByteArray(), "application/json")
+
+        // CH-BE-32: a new picture is in no bundle.
+        assertEquals(mapOf("file" to "invalid_image"), errors(add(picture(10, 10, "gif"))))
+        val first = json(add())
         assertEquals(0, first.get("position").asInt())
+        assertTrue(first.get("name").isNull)
         assertEquals("", first.get("description").asString())
         assertTrue(first.get("image_url").asString().contains("/characters/$id/images/"))
-        assertEquals(mapOf("name" to "duplicate"), errors(add("snow")))
-        val second = json(add("alley"))
+        val second = json(add())
         assertEquals(1, second.get("position").asInt())
-
-        // CH-BE-34
         val firstId = first.get("id").asString()
-        val renamed =
-            json(member.send("PATCH", "/characters/$id/images/$firstId", """{"description":"눈 오는 거리"}""".toByteArray(), "application/json"))
-        assertEquals("snow", renamed.get("name").asString())
-        assertEquals("눈 오는 거리", renamed.get("description").asString())
-        assertEquals(
-            mapOf("name" to "duplicate"),
-            errors(member.send("PATCH", "/characters/$id/images/$firstId", """{"name":"alley"}""".toByteArray(), "application/json")),
-        )
-        val long = """{"description":"${"가".repeat(201)}"}"""
+        val secondId = second.get("id").asString()
+
+        // CH-BE-43: English letters, digits, _ and - only; a space becomes _.
+        listOf("눈길", "sn{ow}", "snow!").forEach {
+            assertEquals(mapOf("name" to "invalid_value"), errors(patch(firstId, """{"name":"$it"}""")), it)
+        }
+        assertEquals(mapOf("name" to "too_long"), errors(patch(firstId, """{"name":"${"a".repeat(41)}"}""")))
+        assertEquals("snow_path", json(patch(firstId, """{"name":" snow path "}""")).get("name").asString())
+
+        // CH-BE-34: into a bundle, where a second picture takes the bundle's description, and out again.
+        val smile = json(patch(firstId, """{"name":"smile","description":"웃을 때"}"""))
+        assertEquals("smile" to "웃을 때", smile.get("name").asString() to smile.get("description").asString())
+        val joined = json(patch(secondId, """{"name":"smile","description":"다른 설명"}"""))
+        assertEquals("smile" to "웃을 때", joined.get("name").asString() to joined.get("description").asString())
+        val out = json(patch(secondId, """{"name":null}"""))
+        assertTrue(out.get("name").isNull)
+        assertEquals("", out.get("description").asString())
         assertEquals(
             mapOf("description" to "too_long"),
-            errors(member.send("PATCH", "/characters/$id/images/$firstId", long.toByteArray(), "application/json")),
+            errors(patch(secondId, """{"name":"alley","description":"${"가".repeat(201)}"}""")),
         )
+        assertEquals(404 to "image_not_found", code(patch(UUID.randomUUID().toString(), """{"name":"x"}""")))
+
+        // CH-BE-51: a bundle is renamed and described for all its pictures at once.
+        patch(secondId, """{"name":"smile"}""")
+        val third = json(add(picture(8, 8)))
+        patch(third.get("id").asString(), """{"name":"angry"}""")
+        assertEquals("laugh", json(bundle("smile", """{"name":"laugh"}""")).get("name").asString())
+        assertEquals("크게 웃을 때", json(bundle("laugh", """{"description":"크게 웃을 때"}""")).get("description").asString())
+        assertEquals(mapOf("name" to "duplicate"), errors(bundle("laugh", """{"name":"angry"}""")))
+        assertEquals(mapOf("description" to "too_long"), errors(bundle("laugh", """{"description":"${"가".repeat(201)}"}""")))
+        assertEquals(mapOf("name" to "invalid_value"), errors(bundle("laugh", """{"name":"웃음"}""")))
+        assertEquals(404 to "bundle_not_found", code(bundle("smile", """{"name":"x"}""")))
         assertEquals(
-            listOf("snow", "alley"),
-            json(member.send("GET", "/characters/$id")).get("images").toList().map { it.get("name").asString() },
+            listOf("laugh" to "크게 웃을 때", "laugh" to "크게 웃을 때", "angry" to ""),
+            json(member.send("GET", "/characters/$id"))
+                .get("images")
+                .toList()
+                .map { it.get("name").asString() to it.get("description").asString() },
         )
 
         // CH-BE-20: another member touches nothing.
@@ -425,46 +476,39 @@ class CharacterCreationTest(
         assertEquals(403 to "not_owner", code(other.save(mapOf("name" to "x"), id)))
         assertEquals(
             403 to "not_owner",
-            code(
-                other.multipart(
-                    "POST",
-                    "/characters/$id/images",
-                    mapOf("name" to "x"),
-                    mapOf("file" to picture(8, 8)),
-                ),
-            ),
+            code(other.multipart("POST", "/characters/$id/images", emptyMap(), mapOf("file" to picture(8, 8)))),
+        )
+        assertEquals(
+            403 to "not_owner",
+            code(other.send("PATCH", "/characters/$id/image-bundles/laugh", "{}".toByteArray(), "application/json")),
         )
         assertEquals(403 to "not_owner", code(other.send("DELETE", "/characters/$id")))
 
         assertEquals(204, member.send("DELETE", "/characters/$id/images/$firstId").statusCode())
         assertEquals(404 to "image_not_found", code(member.send("DELETE", "/characters/$id/images/$firstId")))
-        assertEquals(1, json(member.send("GET", "/characters/$id")).get("images").size())
+        assertEquals(2, json(member.send("GET", "/characters/$id")).get("images").size())
 
         // CH-BE-33: at the limit, and once submitted, nothing changes.
         val uuid = UUID.fromString(id)
         jdbc
             .sql(
                 "INSERT INTO character_images (character_id, name, image_url, position) " +
-                    "SELECT :id, 'n' || n, '/x', 100 + n FROM generate_series(1, 99) AS n",
+                    "SELECT :id, 'n' || n, '/x', 100 + n FROM generate_series(1, 98) AS n",
             ).param("id", uuid)
             .update()
-        assertEquals(409 to "image_limit_reached", code(add("more", picture(8, 8))))
+        assertEquals(409 to "image_limit_reached", code(add(picture(8, 8))))
         jdbc.sql("DELETE FROM character_images WHERE character_id = :id AND name LIKE 'n%'").param("id", uuid).update()
-        // A description is optional: a picture without one is submitted as it is.
-        val left = second.get("id").asString()
-        member.send("PATCH", "/characters/$id/images/$left", """{"description":"좁은 골목"}""".toByteArray(), "application/json")
+        // CH-BE-44: a description is optional, and so is a bundle: a picture in none is submitted as it is.
+        val loose = json(add(picture(8, 8))).get("id").asString()
         assertEquals(200, member.save(everything, id, action = "submit", thumbnail = picture(64, 64)).statusCode())
 
-        // CHAT gets them in order: the AI the name and description, the room view the name and file.
+        // CH-BE-45: CHAT gets the pictures that are in a bundle, in order, each under its bundle's name.
         val forChat = characters.forChat(uuid, "ko-KR", adultAllowed = false, requesterId = null).images
-        assertEquals(listOf("alley" to "좁은 골목"), forChat.map { it.name to it.description })
-        assertEquals(second.get("image_url").asString(), forChat.single().imageUrl)
+        assertEquals(listOf("laugh" to "크게 웃을 때", "angry" to ""), forChat.map { it.name to it.description })
+        assertEquals(listOf(second, third).map { it.get("image_url").asString() }, forChat.map { it.imageUrl })
         // Under review the pictures still change.
-        val added = json(add("pending", picture(8, 8))).get("id").asString()
-        val underReview =
-            member.send("PATCH", "/characters/$id/images/$added", """{"name":"x","description":"밤"}""".toByteArray(), "application/json")
-        assertEquals(200, underReview.statusCode())
-        assertEquals(204, member.send("DELETE", "/characters/$id/images/$added").statusCode())
+        assertEquals(200, patch(loose, """{"name":"x","description":"밤"}""").statusCode())
+        assertEquals(204, member.send("DELETE", "/characters/$id/images/$loose").statusCode())
     }
 
     @Test
@@ -472,21 +516,14 @@ class CharacterCreationTest(
         val member = Browser().login()
         val id = json(member.save(mapOf("name" to "겨울"))).get("id").asString()
 
-        fun add(
-            name: String,
-            position: String?,
-        ) = member.multipart(
-            "POST",
-            "/characters/$id/images",
-            listOfNotNull("name" to name, position?.let { "position" to it }).toMap(),
-            mapOf("file" to picture(8, 8)),
-        )
-
         // CH-BE-50
-        assertEquals(1, json(add("second", "1")).get("position").asInt())
-        assertEquals(0, json(add("first", "0")).get("position").asInt())
-        assertEquals(2, json(add("third", null)).get("position").asInt())
-        listOf("-1", "1.5", "x").forEach { assertEquals(mapOf("position" to "invalid_value"), errors(add("bad", it)), it) }
+        assertEquals(1, bundled(member, id, "second", "1").get("position").asInt())
+        assertEquals(0, bundled(member, id, "first", "0").get("position").asInt())
+        assertEquals(2, bundled(member, id, "third").get("position").asInt())
+        listOf("-1", "1.5", "x").forEach {
+            val refused = member.multipart("POST", "/characters/$id/images", mapOf("position" to it), mapOf("file" to picture(8, 8)))
+            assertEquals(mapOf("position" to "invalid_value"), errors(refused), it)
+        }
         assertEquals(
             listOf("first", "second", "third"),
             json(member.send("GET", "/characters/$id")).get("images").toList().map { it.get("name").asString() },
@@ -501,8 +538,7 @@ class CharacterCreationTest(
         val creatorId = UUID.fromString(creator.memberId)
         val visitor = UUID.randomUUID()
 
-        fun add(name: String) =
-            json(creator.multipart("POST", "/characters/$id/images", mapOf("name" to name), mapOf("file" to picture(8, 8))))
+        fun add(name: String) = bundled(creator, id, name)
 
         fun detail() = json(creator.send("GET", "/characters/$id"))
 
@@ -641,8 +677,9 @@ class CharacterCreationTest(
         val id = creator.submitted()
         val uuid = UUID.fromString(id)
         val creatorId = UUID.fromString(creator.memberId)
-        val image = creator.multipart("POST", "/characters/$id/images", mapOf("name" to "smile"), mapOf("file" to picture(8, 8)))
-        assertTrue(image.statusCode() in 200..201, image.body())
+        assertEquals("smile", bundled(creator, id, "smile").get("name").asString())
+        // A picture in no bundle is never shown in a chat, and the card does not count it.
+        creator.multipart("POST", "/characters/$id/images", emptyMap(), mapOf("file" to picture(8, 8)))
 
         // CH-BE-08: a draft does not exist for chat; under review only the creator opens a room.
         val draft = json(creator.save(mapOf("name" to "초안"))).get("id").asString()
@@ -664,7 +701,7 @@ class CharacterCreationTest(
         val card = assertNotNull(homeCard())
         assertEquals(creator.memberId, card.get("creator_id").asString())
         assertEquals(json(creator.send("GET", "/account/me")).get("nickname").asString(), card.get("creator_name").asString())
-        // The card says how many situation images the character has.
+        // The card says how many situation images a chat with the character can show.
         assertEquals(1, card.get("image_count").asInt())
         assertNotNull(
             jdbc

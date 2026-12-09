@@ -74,6 +74,9 @@ function ChatRoom({ roomId }: { roomId: string }) {
   const [draft, setDraft] = useState(saved.draft);
   const [pending, setPending] = useState<Pending | null>(saved.pending);
   const [partial, setPartial] = useState("");
+  // The id of the user message the arriving reply answers: it settles which picture of a
+  // bundle the reply shows, as it does on the server (lib/scene-images.ts).
+  const [seed, setSeed] = useState("");
   // The model refused and the reply is being asked for again; told only on a live stream.
   const [regenerating, setRegenerating] = useState(false);
   const [error, setError] = useState("");
@@ -265,11 +268,12 @@ function ChatRoom({ roomId }: { roomId: string }) {
           pendingRef.current?.client_message_id !== current.client_message_id
         )
           return;
-        if (event.event === "accepted")
+        if (event.event === "accepted") {
+          setSeed(event.data.user_message_id);
           void query.invalidateQueries({
             queryKey: ["room", account.account_id, roomId],
           });
-        else if (event.event === "retrying") setRegenerating(true);
+        } else if (event.event === "retrying") setRegenerating(true);
         else if (event.event === "token") {
           setRegenerating(false);
           setPartial((value) => value + event.data.text);
@@ -362,7 +366,8 @@ function ChatRoom({ roomId }: { roomId: string }) {
       });
       await readStream(response, (event) => {
         if (disposed.current) return;
-        if (event.event === "retrying") setRegenerating(true);
+        if (event.event === "accepted") setSeed(event.data.user_message_id);
+        else if (event.event === "retrying") setRegenerating(true);
         else if (event.event === "token") {
           setRegenerating(false);
           setPartial((value) => value + event.data.text);
@@ -483,6 +488,8 @@ function ChatRoom({ roomId }: { roomId: string }) {
   const streamingParts = splitSceneImages(
     holdBackSceneImage(visibleWhileStreaming(partial)),
     sceneImages,
+    false,
+    seed,
   );
   // A picture gets its height only once it loads, after the scroll effect has run.
   const keepBottom = () => {

@@ -2706,6 +2706,108 @@ p {
   min-height: 38px;
   padding: 8px 14px;
 }
+/* The media step: bundles on the left two thirds, the gallery of pictures on the right. */
+.ce_app.media .ce_side {
+  display: none;
+}
+.ce_app.media .ce_main {
+  grid-column: 2 / -1;
+}
+.ce_app.media .ce_main > * {
+  max-width: 1280px;
+}
+.ce_media2 {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.ce_bundles {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ce_bundle {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px 12px;
+  padding: 10px;
+  border: 1px solid var(--ce-line);
+  border-radius: 12px;
+}
+.ce_bundle .ce_photos {
+  grid-column: 1 / -1;
+}
+.ce_photos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  gap: 8px;
+}
+.ce_photo {
+  position: relative;
+}
+.ce_photo .ce_thumb {
+  cursor: grab;
+}
+.ce_photo.used .ce_thumb {
+  opacity: 0.35;
+}
+.ce_photo .ce_del {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 24px;
+  height: 24px;
+  background: #0009;
+  color: white;
+  font-size: 14px;
+}
+.ce_photo .ce_pick {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  z-index: 1;
+  margin: 0;
+}
+.ce_new_bundle {
+  display: block;
+  width: 100%;
+  padding: 22px;
+  border: 2px dashed var(--ce-line);
+  border-radius: 12px;
+  color: var(--ce-sub);
+  font-weight: 600;
+}
+.ce_gallery {
+  position: sticky;
+  top: 16px;
+  max-height: calc(100vh - 170px);
+  padding: 12px;
+  border: 1px solid var(--ce-line);
+  border-radius: 12px;
+  overflow: auto;
+}
+.ce_gallery .ce_dropzone {
+  margin-bottom: 10px;
+}
+.ce_bundle.drop,
+.ce_gallery.drop,
+.ce_new_bundle.drop {
+  border-color: var(--green);
+  outline: 2px solid var(--green);
+}
+@media (max-width: 1000px) {
+  .ce_app.media .ce_main {
+    grid-column: 1;
+  }
+  .ce_media2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ce_gallery {
+    position: static;
+    max-height: none;
+  }
+}
 @media (max-width: 1400px) {
   .ce_app {
     grid-template-columns: 240px minmax(0, 1fr);

@@ -55,7 +55,8 @@ type Session = {
   adultVerification: AdultVerificationRequest | null;
   openAdultVerification: (request: AdultVerificationRequest) => void;
   closeAdultVerification: () => void;
-  notice: (message: string) => void;
+  /** Shows the toast; `failed` puts a red mark before the message. */
+  notice: (message: string, failed?: boolean) => void;
 };
 /** One showing of the adult verification modal (ACCOUNT web 4-4-6). */
 export type AdultVerificationRequest = {
@@ -183,7 +184,11 @@ export function Providers({ children }: { children: ReactNode }) {
   const boot = useRef<Promise<boolean> | null>(null);
   const channel = useRef<BroadcastChannel | null>(null);
   const toastRef = useRef<HTMLDivElement>(null);
-  const notify = useCallback((message: string) => setToast(message), []);
+  const [toastFailed, setToastFailed] = useState(false);
+  const notify = useCallback((message: string, failed = false) => {
+    setToast(message);
+    setToastFailed(failed);
+  }, []);
   useEffect(() => {
     if (!toast) return;
     // Shown again on every message so it lands above a modal opened since the last one.
@@ -422,7 +427,7 @@ export function Providers({ children }: { children: ReactNode }) {
       <div
         ref={toastRef}
         popover="manual"
-        className={`toast ${toast ? "visible" : ""}`}
+        className={`toast ${toast ? "visible" : ""} ${toastFailed ? "failed" : ""}`}
         role="status"
       >
         {toast}

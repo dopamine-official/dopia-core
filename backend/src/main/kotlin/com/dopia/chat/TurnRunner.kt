@@ -123,7 +123,8 @@ class TurnRunner(
                             character.worldSetting,
                             started.isAdult,
                             character.statusWindow?.let { AiStatusWindow(it.format, it.rules) },
-                            character.images.map { AiImage(it.name, it.description) },
+                            // The pictures of a bundle share a name: the AI reads the bundle once.
+                            character.images.distinctBy { it.name.lowercase() }.map { AiImage(it.name, it.description) },
                         ),
                     prologue = material.prologue,
                     // The room keeps picture addresses; the AI is told names, so it reads names back.
@@ -163,7 +164,7 @@ class TurnRunner(
                         override fun stillWanted() = wanted.get()
                     },
                 )
-            val output = SceneImages.toStored(result.output, character.images)
+            val output = SceneImages.toStored(result.output, character.images, started.userMessageId.toString())
             val assistantId =
                 chat.complete(started, output, result.meta, AiInputShape(material.history.size, material.summary.isNotEmpty()))
             if (assistantId != null) {

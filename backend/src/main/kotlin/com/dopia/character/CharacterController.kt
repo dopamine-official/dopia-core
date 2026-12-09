@@ -98,10 +98,8 @@ class CharacterController(
         identity: Identity,
         @PathVariable characterId: String,
         @RequestPart(required = false) file: MultipartFile?,
-        @RequestParam(required = false) name: String?,
-        @RequestParam(required = false) description: String?,
         @RequestParam(required = false) position: String?,
-    ) = private(editor.addImage(identity, id(characterId), file?.bytes, name, description, position))
+    ) = private(editor.addImage(identity, id(characterId), file?.bytes, position))
 
     @RequiresMember
     @PatchMapping("/characters/{characterId}/images/{imageId}", consumes = [MediaType.APPLICATION_JSON_VALUE])
@@ -111,6 +109,15 @@ class CharacterController(
         @PathVariable imageId: String,
         @RequestBody body: ImageUpdateRequest,
     ) = private(editor.updateImage(identity, id(characterId), id(imageId, "image_id"), body.name, body.description))
+
+    @RequiresMember
+    @PatchMapping("/characters/{characterId}/image-bundles/{name}", consumes = [MediaType.APPLICATION_JSON_VALUE])
+    fun updateBundle(
+        identity: Identity,
+        @PathVariable characterId: String,
+        @PathVariable name: String,
+        @RequestBody body: ImageUpdateRequest,
+    ) = private(editor.updateBundle(identity, id(characterId), name, body.name, body.description))
 
     @RequiresMember
     @DeleteMapping("/characters/{characterId}/images/{imageId}")

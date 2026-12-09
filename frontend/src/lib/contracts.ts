@@ -105,14 +105,24 @@ export const myCharactersSchema = z.object({
 export type MyCharacter = z.infer<
   typeof myCharactersSchema
 >["characters"][number];
+/**
+ * A situation image. Pictures with one name are a bundle: they share the name and the
+ * description, and a reply that names the bundle shows one of them. A picture with no name is
+ * in the gallery only (CHARACTER web 4-1-11).
+ */
 export const characterImageSchema = z.object({
   id: z.string(),
-  name: z.string(),
+  name: z.string().nullable(),
   description: z.string(),
   image_url: z.string(),
   position: z.number(),
 });
 export type CharacterImage = z.infer<typeof characterImageSchema>;
+/** A bundle after its name or description was changed. */
+export const characterBundleSchema = z.object({
+  name: z.string(),
+  description: z.string(),
+});
 /** A creator's own character, as the creation screen loads and saves it (CHARACTER web 4-1-7). */
 export const characterDetailSchema = z.object({
   id: z.string(),

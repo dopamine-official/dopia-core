@@ -9,7 +9,6 @@ import com.dopia.common.Identity
 import com.dopia.common.RequestLocale
 import com.dopia.config.AppProperties
 import org.slf4j.LoggerFactory
-import org.springframework.dao.DuplicateKeyException
 import org.springframework.http.HttpStatus
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Service
@@ -18,9 +17,17 @@ import java.time.Instant
 import java.util.UUID
 
 // Responses for the creator (4-2-4, 4-2-5, 4-2-13) and the creator profile (4-2-3)
+
+/** A bundle after a change to it: the name and description its pictures share. */
+data class BundleView(
+    val name: String,
+    val description: String,
+)
+
 data class CharacterImageView(
     val id: UUID,
-    val name: String,
+    /** The bundle the picture is in; null when it is in none. */
+    val name: String?,
     val description: String,
     val imageUrl: String,
     val position: Int,
@@ -462,13 +469,9 @@ class CharacterEditor(
         identity: Identity,
         characterId: UUID,
         file: ByteArray?,
-        name: String?,
-        description: String?,
         position: String? = null,
     ): CharacterImageView {
         assertEnabled(identity)
-        val cleanName = imageName(name)
-        val cleanDescription = imageDescription(description)
         // Sent by the web so pictures uploaded side by side keep the order they were picked in.
         val place =
             position?.let {
@@ -489,9 +492,8 @@ class CharacterEditor(
                         message = "a character holds at most ${settings.imageMaxCount} images",
                     )
                 }
-                if (existing.any { it.name == cleanName }) throw ApiException.invalidInput(FieldError("name", "duplicate"))
                 uploaded = storage.put("characters/$characterId/images/${UUID.randomUUID()}.webp", picture, "image/webp")
-                val row = repository.insertImage(characterId, cleanName, cleanDescription, uploaded!!, place)
+                val row = repository.insertImage(characterId, uploaded!!, place)
                 repository.touch(characterId)
                 view(row)
             }!!
@@ -501,6 +503,11 @@ class CharacterEditor(
         }
     }
 
+    /**
+     * Puts a picture in the bundle [name], or takes it out of its bundle with null. A bundle
+     * has one description: a picture joining one takes it, and [description] is used only for
+     * the first picture of a new bundle.
+     */
     fun updateImage(
         identity: Identity,
         characterId: UUID,
@@ -512,20 +519,46 @@ class CharacterEditor(
         return tx.execute {
             val row = editable(identity, characterId)
             val current = repository.findImage(characterId, imageId) ?: throw imageNotFound()
-            val newName = if (name == null) current.name else imageName(name)
-            val newDescription = if (description == null) current.description else imageDescription(description)
-            if (newName != current.name && repository.images(characterId).any { it.name == newName }) {
-                throw ApiException.invalidInput(FieldError("name", "duplicate"))
-            }
-            try {
-                repository.updateImage(imageId, newName, newDescription)
-            } catch (error: DuplicateKeyException) {
-                throw ApiException.invalidInput(FieldError("name", "duplicate"))
-            }
+            val newName = name?.let(::imageName)
+            val newDescription =
+                if (newName == null) {
+                    ""
+                } else {
+                    repository.images(characterId).firstOrNull { it.name == newName && it.id != imageId }?.description
+                        ?: imageDescription(description)
+                }
+            repository.updateImage(imageId, newName, newDescription)
             repository.touch(characterId)
             // Back to what is public: nothing is left to review (4-1-8 step 1-2).
             if (row.approved) repository.dropUnchangedImageRevision(characterId)
             view(current.copy(name = newName, description = newDescription))
+        }!!
+    }
+
+    /** Renames the bundle [bundle] or changes its description, for all its pictures (4-1-8 step 5-1). */
+    fun updateBundle(
+        identity: Identity,
+        characterId: UUID,
+        bundle: String,
+        name: String?,
+        description: String?,
+    ): BundleView {
+        assertEnabled(identity)
+        return tx.execute {
+            val row = editable(identity, characterId)
+            val images = repository.images(characterId)
+            val current =
+                images.firstOrNull { it.name == bundle }
+                    ?: throw ApiException("bundle_not_found", HttpStatus.NOT_FOUND, message = "no such bundle on this character")
+            val newName = name?.let(::imageName) ?: bundle
+            val newDescription = description?.let(::imageDescription) ?: current.description
+            if (newName != bundle && images.any { it.name == newName }) {
+                throw ApiException.invalidInput(FieldError("name", "duplicate"))
+            }
+            repository.updateBundle(characterId, bundle, newName, newDescription)
+            repository.touch(characterId)
+            if (row.approved) repository.dropUnchangedImageRevision(characterId)
+            BundleView(newName, newDescription)
         }!!
     }
 

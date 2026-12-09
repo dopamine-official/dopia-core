@@ -22,7 +22,8 @@ type StoredAccount = Omit<Account, "character_creation_enabled"> & {
 type CharacterStatus = "draft" | "pending" | "approved" | "rejected";
 export type StoredImage = {
   id: string;
-  name: string;
+  /** The bundle the picture is in; null when it is in none. */
+  name: string | null;
   description: string;
   image_url: string;
   position: number;
@@ -344,6 +345,10 @@ function lookup(state: State, characterId: string): Character | undefined {
   if (fixed) return fixed;
   const made = state.characters?.find((value) => value.id === characterId);
   if (!made) return undefined;
+  // Only the pictures in a bundle are shown in a chat, each under its bundle's name.
+  const scenes = made.images.flatMap(({ name, image_url }) =>
+    name === null ? [] : [{ name, image_url }],
+  );
   const text = (key: string) => made.texts[key] ?? "";
   const initial = made.status_window_enabled
     ? text("status_window_initial")
@@ -356,8 +361,8 @@ function lookup(state: State, characterId: string): Character | undefined {
       : text("first_message"),
     // A made character with pictures shows its first one, so the preview has something to see.
     replies: [
-      made.images.length
-        ? `{{img::${made.images[0].name}}}\n*고개를 끄덕인다.* 계속 말해 봐.`
+      scenes.length
+        ? `{{img::${scenes[0].name}}}\n*고개를 끄덕인다.* 계속 말해 봐.`
         : "*고개를 끄덕인다.* 계속 말해 봐.",
     ],
   };
@@ -369,7 +374,7 @@ function lookup(state: State, characterId: string): Character | undefined {
         ?.nickname ?? "",
     is_adult: made.is_adult,
     texts: { "ko-KR": content, "zh-TW": content, "en-US": content },
-    images: made.images.map(({ name, image_url }) => ({ name, image_url })),
+    images: scenes,
   };
 }
 export function home(state: State, locale: Locale) {
@@ -930,43 +935,27 @@ function imageDescription(value: string | undefined) {
   return description;
 }
 /** Everything but the upload itself, so a refused picture is never read into memory. */
-export function checkImage(
-  state: State,
-  characterId: string,
-  input: { name?: string; description?: string },
-) {
+export function checkImage(state: State, characterId: string) {
   const character = editable(state, characterId);
-  const name = imageName(input.name);
-  const description = imageDescription(input.description);
   if (character.images.length >= MAX_IMAGES)
     throw new ApiError("image_limit_reached", 409);
-  if (character.images.some((value) => value.name === name))
-    throw invalid(["name", "duplicate"]);
-  return { character, name, description };
+  return character;
 }
+/** A new picture is in no bundle: it has no name. */
 export function addImage(
   state: State,
   characterId: string,
-  input: {
-    name?: string;
-    description?: string;
-    position?: string;
-    image_url: string;
-  },
+  input: { position?: string; image_url: string },
 ) {
-  const { character, name, description } = checkImage(
-    state,
-    characterId,
-    input,
-  );
+  const character = checkImage(state, characterId);
   const position =
     input.position === undefined ? undefined : Number(input.position);
   if (position !== undefined && !(Number.isInteger(position) && position >= 0))
     throw invalid(["position", "invalid_value"]);
   const image: StoredImage = {
     id: id(),
-    name,
-    description,
+    name: null,
+    description: "",
     image_url: input.image_url,
     position:
       position ??
@@ -977,25 +966,50 @@ export function addImage(
   character.updated_at = new Date().toISOString();
   return image;
 }
+/**
+ * Puts a picture in the bundle [name], or takes it out of its bundle with null. A picture
+ * joining a bundle takes its description; [description] is for the first picture of a new one.
+ */
 export function updateImage(
   state: State,
   characterId: string,
   imageId: string,
-  input: { name?: string; description?: string },
+  input: { name: string | null; description?: string },
 ) {
   const character = editable(state, characterId);
   const image = character.images.find((value) => value.id === imageId);
   if (!image) throw new ApiError("image_not_found", 404);
-  const name = input.name === undefined ? image.name : imageName(input.name);
+  const name = input.name === null ? null : imageName(input.name);
   const description =
-    input.description === undefined
-      ? image.description
-      : imageDescription(input.description);
-  if (character.images.some((value) => value !== image && value.name === name))
-    throw invalid(["name", "duplicate"]);
+    name === null
+      ? ""
+      : (character.images.find(
+          (value) => value !== image && value.name === name,
+        )?.description ?? imageDescription(input.description));
   Object.assign(image, { name, description });
   character.updated_at = new Date().toISOString();
   return image;
+}
+/** Renames a bundle or changes its description, for all its pictures at once. */
+export function updateBundle(
+  state: State,
+  characterId: string,
+  bundle: string,
+  input: { name?: string; description?: string },
+) {
+  const character = editable(state, characterId);
+  const members = character.images.filter((value) => value.name === bundle);
+  if (!members.length) throw new ApiError("bundle_not_found", 404);
+  const name = input.name === undefined ? bundle : imageName(input.name);
+  const description =
+    input.description === undefined
+      ? members[0].description
+      : imageDescription(input.description);
+  if (name !== bundle && character.images.some((value) => value.name === name))
+    throw invalid(["name", "duplicate"]);
+  for (const value of members) Object.assign(value, { name, description });
+  character.updated_at = new Date().toISOString();
+  return { name, description };
 }
 export function deleteImage(
   state: State,

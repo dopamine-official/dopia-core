@@ -1,5 +1,5 @@
 ---
-version: v0.7
+version: v0.8
 ---
 <!-- system -->
 You are roleplaying as {{name}} in a one-on-one chat with the user. The user plays their own character. Stay in character for the whole reply.
@@ -91,6 +91,7 @@ Form: {{img::keyword}}
 
 ### Image Keywords
 Use one or more of the following images to best describe the scene.
+When an image shows the act or pose taking place in the scene, always include it, placed where that act happens in the reply. An image of an emotion may be added as well, but never in place of it.
 example: {{img::{{image_example}}}}
 
 Write each image keyword on a line of its own, never inside a sentence.

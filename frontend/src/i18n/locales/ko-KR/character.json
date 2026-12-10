@@ -150,6 +150,7 @@
     "save_failed": "저장하지 못했어요. 다시 시도해 주세요.",
     "submit_failed": "제출하지 못했어요. 다시 시도해 주세요.",
     "adult_verification_required": "성인 캐릭터는 성인 인증을 마친 뒤에 만들 수 있어요.",
+    "adult_verification_rejected": "성인 인증 조건을 충족하지 않아 성인 캐릭터로 등록할 수 없어요.",
     "disabled": "지금은 캐릭터를 만들 수 없어요.",
     "load_failed": "캐릭터를 불러오지 못했어요.",
     "not_owner": "내 캐릭터가 아니에요.",

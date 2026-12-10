@@ -197,7 +197,8 @@ type Line = { text: string; error: boolean };
 type Thumbnail = { file: File; url: string };
 
 function Form({ initial }: { initial: CharacterDetail | null }) {
-  const { t, account, locale, notice } = useSession();
+  const { t, account, locale, notice, openAdultVerification, replaceAccount } =
+    useSession();
   const send = useTrack();
   const router = useRouter();
   const query = useQueryClient();
@@ -245,8 +246,8 @@ function Form({ initial }: { initial: CharacterDetail | null }) {
   const status = saved?.status ?? "draft";
   // A public character takes only a submit, which makes a revision.
   const canSaveDraft = status !== "approved";
-  const adultAvailable =
-    regionConfig().content.adult_mode_available && account.adult_verified;
+  // Shown whether or not the member is verified; turning it on is what asks (CHARACTER web 4-4).
+  const adultAvailable = regionConfig().content.adult_mode_available;
   const age = values.age === "" ? null : Number(values.age);
   const adultLocked = age === null || age < ADULT_MIN_AGE;
   const isAdult = adultAvailable && !adultLocked && values.is_adult;
@@ -1661,11 +1662,25 @@ function Form({ initial }: { initial: CharacterDetail | null }) {
                     disabled={adultLocked}
                     checked={isAdult}
                     onChange={(event) => {
-                      setValues((now) => ({
-                        ...now,
-                        is_adult: event.target.checked,
-                      }));
-                      clearError("is_adult");
+                      const on = event.target.checked;
+                      const set = (is_adult: boolean) => {
+                        setValues((now) => ({ ...now, is_adult }));
+                        clearError("is_adult");
+                      };
+                      if (!on || account.adult_verified) return set(on);
+                      // Not verified: the switch stays off until the verification passes.
+                      if (account.adult_verification_rejected)
+                        return say(
+                          t("character.create.adult_verification_rejected"),
+                          true,
+                        );
+                      openAdultVerification({
+                        source: "character_create",
+                        onPassed: (next) => {
+                          replaceAccount(next);
+                          set(true);
+                        },
+                      });
                     }}
                   />
                   <i />

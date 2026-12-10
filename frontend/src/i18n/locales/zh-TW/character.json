@@ -150,6 +150,7 @@
     "save_failed": "無法儲存，請再試一次。",
     "submit_failed": "無法提交，請再試一次。",
     "adult_verification_required": "完成成人驗證後才能製作成人角色。",
+    "adult_verification_rejected": "未符合成人驗證條件，無法登記為成人角色。",
     "disabled": "目前無法製作角色。",
     "load_failed": "無法載入角色。",
     "not_owner": "這不是你的角色。",

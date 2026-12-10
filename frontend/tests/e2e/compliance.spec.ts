@@ -145,7 +145,9 @@ test("the adult verification modal sends its events (TRACKING-PLAN 9-6 to 9-9)",
   const toggle = page.getByRole("switch", { name: "세이프 모드" });
   const dialog = page.getByRole("dialog", { name: "성인 인증" });
   await toggle.click();
-  await sent(analytics, "adult_verification_viewed");
+  await sent(analytics, "adult_verification_viewed", {
+    source: "safe_toggle",
+  });
   await page.keyboard.press("Escape");
   await sent(analytics, "adult_verification_closed", {
     method: "escape",
@@ -168,7 +170,9 @@ test("the adult verification modal sends its events (TRACKING-PLAN 9-6 to 9-9)",
     .getByLabel("일", { exact: true })
     .fill(String(young.getUTCDate()));
   await dialog.getByRole("button", { name: "확인" }).click();
-  await sent(analytics, "adult_verification_submit_clicked");
+  await sent(analytics, "adult_verification_submit_clicked", {
+    source: "safe_toggle",
+  });
   await sent(analytics, "adult_verification_failed", { code: "e2e_down" });
   await setStubs(page, []);
   await dialog.getByRole("button", { name: "확인" }).click();

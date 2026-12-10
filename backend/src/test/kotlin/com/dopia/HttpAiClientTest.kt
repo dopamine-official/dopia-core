@@ -45,7 +45,11 @@ class HttpAiClientTest {
             exchange.sendResponseHeaders(200, 0)
             try {
                 exchange.responseBody.use { out ->
-                    repeat(retrying) { out.write("event: retrying\ndata: {\"reason\":\"refused\"}\n\n".toByteArray()) }
+                    repeat(retrying) {
+                        out.write(
+                            "event: retrying\ndata: {\"reason\":\"refused\",\"attempt\":${it + 2},\"max_attempts\":3}\n\n".toByteArray(),
+                        )
+                    }
                     repeat(tokens) {
                         out.write("event: token\ndata: {\"text\":\"t$it\"}\n\n".toByteArray())
                         out.flush()
@@ -169,14 +173,18 @@ class HttpAiClientTest {
                         seen += text
                     }
 
-                    override fun onRetrying(reason: String) {
-                        seen += "retrying:$reason"
+                    override fun onRetrying(
+                        reason: String,
+                        attempt: Int,
+                        maxAttempts: Int,
+                    ) {
+                        seen += "retrying:$reason:$attempt/$maxAttempts"
                     }
 
                     override fun stillWanted() = true
                 },
             )
-        assertEquals(listOf("retrying:refused", "retrying:refused", "t0"), seen)
+        assertEquals(listOf("retrying:refused:2/3", "retrying:refused:3/3", "t0"), seen)
         assertEquals("done", result.output)
     }
 

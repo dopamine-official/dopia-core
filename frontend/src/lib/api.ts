@@ -185,7 +185,12 @@ const streamEvent = z.discriminatedUnion("event", [
   // The reply is late: the model refused and is being asked again (CHAT 4-1-3).
   z.object({
     event: z.literal("retrying"),
-    data: z.object({ reason: z.string() }),
+    // The counts are optional: the web can be deployed before a backend that sends them.
+    data: z.object({
+      reason: z.string(),
+      attempt: z.number().optional(),
+      max_attempts: z.number().optional(),
+    }),
   }),
   z.object({
     event: z.literal("completed"),

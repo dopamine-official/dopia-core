@@ -131,7 +131,11 @@ class HttpAiClient(
                         }
 
                         "retrying" -> {
-                            listener.onRetrying(node.path("reason").asString())
+                            listener.onRetrying(
+                                node.path("reason").asString(),
+                                node.path("attempt").asInt(),
+                                node.path("max_attempts").asInt(),
+                            )
                         }
 
                         "completed" -> {

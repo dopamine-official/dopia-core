@@ -132,6 +132,8 @@ def assemble_chat_prompt(assembler: PromptAssembler, turn: ChatTurnInput, trace:
 class Retrying:
     """The model refused and is being asked again; nothing of the refused reply was passed on."""
 
+    attempt: int  # the call now starting; the first call is 1
+
 
 async def reply_stream(
     route_name: str, prompt: AssembledPrompt, *, llm: LlmClient, trace: Trace, refusals: list[str]
@@ -182,7 +184,7 @@ async def reply_stream(
             refusals.append((error.provider_detail or error.message)[:200])
             if attempt == REFUSAL_RETRIES:
                 raise
-        yield Retrying()
+        yield Retrying(attempt + 2)
 
 
 async def generate_turn(
@@ -223,7 +225,10 @@ async def generate_turn(
                     pieces.append(event.text)
                     yield Event("token", {"text": event.text})
                 elif isinstance(event, Retrying):
-                    yield Event("retrying", {"reason": "refused"})
+                    yield Event(
+                        "retrying",
+                        {"reason": "refused", "attempt": event.attempt, "max_attempts": REFUSAL_RETRIES + 1},
+                    )
                 else:
                     done = event
         output = "".join(pieces).strip()

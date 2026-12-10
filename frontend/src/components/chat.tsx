@@ -39,6 +39,13 @@ function readPending(key: string): Pending | null {
   return null;
 }
 /** 1-based order of a user message among this room's saved user messages (TRACKING-PLAN 5-4). */
+// The count after the regenerating notice; nothing when the backend sent no counts.
+function attempts(data: { attempt?: number; max_attempts?: number }) {
+  return data.attempt && data.max_attempts
+    ? ` (${data.attempt}/${data.max_attempts})`
+    : "";
+}
+
 function turnIndex(room: Room | undefined, clientMessageId: string) {
   const users = (room?.messages ?? []).filter(
     (message) => message.role === "user" && message.turn_status !== "failed",
@@ -78,7 +85,8 @@ function ChatRoom({ roomId }: { roomId: string }) {
   // bundle the reply shows, as it does on the server (lib/scene-images.ts).
   const [seed, setSeed] = useState("");
   // The model refused and the reply is being asked for again; told only on a live stream.
-  const [regenerating, setRegenerating] = useState(false);
+  // false while not regenerating; otherwise what follows the notice, e.g. " (2/3)".
+  const [regenerating, setRegenerating] = useState<string | false>(false);
   const [error, setError] = useState("");
   // The last reply is being generated again at this member's request; it is hidden meanwhile.
   const [redoing, setRedoing] = useState(false);
@@ -273,7 +281,8 @@ function ChatRoom({ roomId }: { roomId: string }) {
           void query.invalidateQueries({
             queryKey: ["room", account.account_id, roomId],
           });
-        } else if (event.event === "retrying") setRegenerating(true);
+        } else if (event.event === "retrying")
+          setRegenerating(attempts(event.data));
         else if (event.event === "token") {
           setRegenerating(false);
           setPartial((value) => value + event.data.text);
@@ -367,7 +376,8 @@ function ChatRoom({ roomId }: { roomId: string }) {
       await readStream(response, (event) => {
         if (disposed.current) return;
         if (event.event === "accepted") setSeed(event.data.user_message_id);
-        else if (event.event === "retrying") setRegenerating(true);
+        else if (event.event === "retrying")
+          setRegenerating(attempts(event.data));
         else if (event.event === "token") {
           setRegenerating(false);
           setPartial((value) => value + event.data.text);
@@ -636,7 +646,9 @@ function ChatRoom({ roomId }: { roomId: string }) {
                   </div>
                 ) : generating && !hasPendingReply ? (
                   <div className="typing" role="status">
-                    {t(regenerating ? "chat.regenerating" : "chat.generating")}
+                    {regenerating === false
+                      ? t("chat.generating")
+                      : t("chat.regenerating") + regenerating}
                     <span className="typing_dots" aria-hidden="true">
                       <span />
                       <span />

@@ -34,6 +34,8 @@ data class TokenEvent(
 /** The reply is late because the model refused and is being asked again. */
 data class RetryingEvent(
     val reason: String,
+    val attempt: Int,
+    val maxAttempts: Int,
 )
 
 data class CompletedEvent(
@@ -157,7 +159,11 @@ class TurnRunner(
                             stream.send("token", TokenEvent(text))
                         }
 
-                        override fun onRetrying(reason: String) = stream.send("retrying", RetryingEvent(reason))
+                        override fun onRetrying(
+                            reason: String,
+                            attempt: Int,
+                            maxAttempts: Int,
+                        ) = stream.send("retrying", RetryingEvent(reason, attempt, maxAttempts))
 
                         override fun onWebDisconnectRequested() = stream.close()
 

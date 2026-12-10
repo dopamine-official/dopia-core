@@ -468,7 +468,7 @@ async def test_chat_13_a_refused_reply_is_asked_for_again_and_never_shown(harnes
     assert [e[1]["text"] for e in events if e[0] == "token"] == ["*She smiles.* ", "Of course."]
     assert events[-1][0] == "completed" and events[-1][1]["output"] == "*She smiles.* Of course."
     # The backend is told before the next try, so the web can say why the reply is late.
-    assert events[0] == ("retrying", {"reason": "refused"})
+    assert events[0] == ("retrying", {"reason": "refused", "attempt": 2, "max_attempts": 3})
     assert [e[0] for e in events] == ["retrying", "token", "token", "completed"]
     assert len(adapter.calls) == 2
     # The same request both times: same model, same prompt.
@@ -491,7 +491,8 @@ async def test_chat_13_refused_every_time_fails_as_rejected(harness_factory) -> 
     h = harness_factory(adapter)
     events = await _turn(h)
     assert events == [
-        *[("retrying", {"reason": "refused"})] * REFUSAL_RETRIES,
+        ("retrying", {"reason": "refused", "attempt": 2, "max_attempts": 3}),
+        ("retrying", {"reason": "refused", "attempt": 3, "max_attempts": 3}),
         ("failed", {"code": "provider_rejected", "message": "model refused in its reply"}),
     ]
     assert len(adapter.calls) == REFUSAL_RETRIES + 1

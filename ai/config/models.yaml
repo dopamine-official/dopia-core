@@ -107,13 +107,22 @@ models:
       reasoning:
         effort: high
 
+  # Dated snapshot, so the model does not change under us (prices checked 2026-12-10).
+  deepseek_low: &deepseek_low
+    provider: openrouter
+    model: deepseek/deepseek-v4.1-flash-1017
+    max_output_tokens: 4096
+    timeout_seconds: 60
+    params:
+      reasoning:
+        effort: low
+
 routes:
   chat_general:
-    <<: *luna_none
+    <<: *deepseek_low
 
-  # TBD: which model allows adult content. Same model as general until then.
   chat_adult:
-    <<: *luna_none
+    <<: *deepseek_low
 
   compact:
     <<: *luna_none

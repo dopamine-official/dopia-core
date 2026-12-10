@@ -55,15 +55,19 @@ export function visibleWhileStreaming(partial: string) {
 }
 
 // A line "label: value" whose value is an amount: a number, then at most a short unit ("45",
-// "15%", "2회", "1,500원"). A value that is text with a number in it (a place, a thought,
-// "120/200") has no amount to compare.
+// "15%", "2회", "1,500원"), or such a number out of a limit ("32/100"), where the number before
+// the slash is the amount. A value that is text with a number in it (a place, a thought) has
+// no amount to compare.
 const LINE = /^(.+?)\s*[:：]\s*(.*)$/;
 const AMOUNT =
   /^([-+]?\d{1,3}(?:,\d{3})+(?:\.\d+)?|[-+]?\d+(?:[.,]\d+)?)\s*(%|[^\s\d]{0,3})$/;
 const GROUPED = /^[-+]?\d{1,3}(?:,\d{3})+/;
+const OUT_OF = /^(.*?)\s*\/\s*(\d[\d.,]*)$/;
 
 function amount(value: string) {
-  const match = AMOUNT.exec(value.replace(/[*_`]/g, "").trim());
+  const plain = value.replace(/[*_`]/g, "").trim();
+  const outOf = OUT_OF.exec(plain);
+  const match = AMOUNT.exec(outOf ? outOf[1] : plain);
   if (!match) return null;
   // "1,500" groups thousands; "1,5" is a decimal comma.
   const grouped = GROUPED.test(match[1]);
@@ -73,6 +77,8 @@ function amount(value: string) {
     ),
     percent: match[2] === "%",
     grouped,
+    // Amounts out of different limits ("32/100", "32/200") are not compared.
+    limit: outOf?.[2],
   };
 }
 
@@ -105,7 +111,13 @@ export function markStatusChanges(previous: string | null, current: string) {
       if (!match) return line;
       const now = amount(match[2]);
       const then = before.get(labelOf(match[1]));
-      if (!now || !then || now.percent !== then.percent) return line;
+      if (
+        !now ||
+        !then ||
+        now.percent !== then.percent ||
+        now.limit !== then.limit
+      )
+        return line;
       // Rounded so 0.1 + 0.2 does not show as 0.30000000000000004.
       const change = Math.round((now.value - then.value) * 100) / 100;
       if (change === 0) return line;

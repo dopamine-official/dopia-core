@@ -1240,7 +1240,6 @@ function BirthDateField({
 function AdultVerification({ request }: { request: AdultVerificationRequest }) {
   const { t, replaceAccount, closeAdultVerification } = useSession();
   const send = useOverlayTrack();
-  const queryClient = useQueryClient();
   const { source } = request;
   const viewed = useRef(false);
   useEffect(() => {
@@ -1277,11 +1276,12 @@ function AdultVerification({ request }: { request: AdultVerificationRequest }) {
         failure instanceof ApiError &&
         failure.code === "adult_verification_submitted"
       ) {
-        // Already submitted elsewhere: take the stored result, reread what SAFE filtered
-        // and close. Stays busy until then so a second click sends nothing.
-        await refreshSession().catch(() => undefined);
-        await queryClient.invalidateQueries();
+        // Already submitted elsewhere: take the stored result and close. Stays busy until
+        // then so a second click sends nothing. Passed there is passed here; the opener
+        // rereads what it needs, and nothing else changed for a list to be read again.
+        const stored = await refreshSession().catch(() => undefined);
         closeAdultVerification();
+        if (stored?.adult_verified) request.onPassed(stored);
         return;
       }
       setBusy(false);

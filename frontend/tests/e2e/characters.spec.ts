@@ -524,6 +524,7 @@ test("an unverified member turns the adult switch on through adult verification"
   });
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
+  await expect(adult).toBeFocused();
   await expect(adult).not.toBeChecked();
 
   await toggle.click();
@@ -539,4 +540,86 @@ test("an unverified member turns the adult switch on through adult verification"
   await expect(adult).toBeChecked();
   await step(page, "캐릭터 정보").click();
   await expect(page.locator("#ce_name")).toHaveValue("눈 내리는 도시");
+});
+
+/** Submits the adult verification modal with a birth date `years` ago. */
+async function verify(page: Page, years: number) {
+  const dialog = page.getByRole("dialog", { name: "성인 인증" });
+  const birth = new Date();
+  birth.setUTCFullYear(birth.getUTCFullYear() - years);
+  await dialog.getByRole("radio", { name: "여성" }).check();
+  await dialog
+    .getByLabel("연", { exact: true })
+    .fill(String(birth.getUTCFullYear()));
+  await dialog
+    .getByLabel("월", { exact: true })
+    .fill(String(birth.getUTCMonth() + 1));
+  await dialog
+    .getByLabel("일", { exact: true })
+    .fill(String(birth.getUTCDate()));
+  await dialog.getByRole("button", { name: "확인" }).click();
+  return dialog;
+}
+
+test("a member whose adult verification was refused cannot turn the adult switch on", async ({
+  page,
+}) => {
+  await member(page);
+  await page.goto("/characters/new");
+  await fill(page);
+  await step(page, "등록").click();
+  const adult = page.locator("#ce_is_adult");
+  const toggle = page.locator("label.ce_switch", { has: adult });
+  await toggle.click();
+  const dialog = await verify(page, 10);
+  await expect(
+    dialog.getByText("만 20세 미만은 성인 콘텐츠를 이용할 수 없어요."),
+  ).toBeVisible();
+  await dialog.getByRole("button", { name: "취소" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(adult).not.toBeChecked();
+  // Refused: the switch asks no more and says why (CH-WEB-80).
+  await toggle.click();
+  await expect(dialog).toBeHidden();
+  await expect(adult).not.toBeChecked();
+  await expect(line(page)).toContainText(
+    "성인 인증 조건을 충족하지 않아 성인 캐릭터로 등록할 수 없어요.",
+  );
+});
+
+test("adult verification passed on another device turns the switch on and keeps what was typed", async ({
+  page,
+}) => {
+  await installStubs(page);
+  await member(page);
+  await page.goto("/characters/new");
+  await fill(page);
+  await page.getByRole("button", { name: "임시 저장", exact: true }).click();
+  await expect(page).toHaveURL(/\/characters\/[\da-f-]{36}\/edit$/);
+  await step(page, "캐릭터 정보").click();
+  await page.locator("#ce_tagline").fill("아직 저장하지 않은 소개");
+  // This page keeps reading the account as it was before the verification.
+  await setStubs(page, [
+    {
+      path: "/api/v1/account/me",
+      merge: { adult_verified: false, adult_mode: false },
+    },
+  ]);
+  const other = await page.context().newPage();
+  await other.goto("/");
+  await other.getByRole("switch", { name: "세이프 모드" }).click();
+  await expect(await verify(other, 30)).toBeHidden();
+  await other.close();
+
+  await step(page, "등록").click();
+  const adult = page.locator("#ce_is_adult");
+  await page.locator("label.ce_switch", { has: adult }).click();
+  await setStubs(page, []);
+  // The server answers that it was submitted already; the stored result is a pass.
+  await expect(await verify(page, 30)).toBeHidden();
+  await expect(adult).toBeChecked();
+  await step(page, "캐릭터 정보").click();
+  await expect(page.locator("#ce_tagline")).toHaveValue(
+    "아직 저장하지 않은 소개",
+  );
 });

@@ -91,7 +91,7 @@ Form: {{img::keyword}}
 
 ### Image Keywords
 Use one or more of the following images to best describe the scene.
-Choose by what is physically happening in the scene. When an image shows the act or pose taking place, use it rather than an image of an emotion; use an emotion image only when no image shows what is happening.
+When an image shows the act or pose taking place in the scene, always include it, placed where that act happens in the reply. An image of an emotion may be added as well, but never in place of it.
 example: {{img::{{image_example}}}}
 
 Write each image keyword on a line of its own, never inside a sentence.

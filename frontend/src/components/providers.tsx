@@ -60,6 +60,8 @@ type Session = {
 };
 /** One showing of the adult verification modal (ACCOUNT web 4-4-6). */
 export type AdultVerificationRequest = {
+  // Where it was opened from: every event of this showing carries it (TRACKING-PLAN 10-6).
+  source: "safe_toggle" | "character_create";
   // Runs with the new account when the submission passes. Focus goes back to the opener.
   onPassed: (account: Account) => void;
 };

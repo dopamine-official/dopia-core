@@ -1,5 +1,5 @@
 import { type Locator, type Page } from "@playwright/test";
-import { test, expect, signIn } from "./fixtures";
+import { test, expect, sent, signIn } from "./fixtures";
 import { installStubs, setStubs } from "./stubs";
 
 // The smallest valid PNG; the mock checks only the type and size of a picture.
@@ -502,4 +502,41 @@ test("a situation image larger than the server keeps is made smaller before it i
     "large.png image/webp 0",
     "small.png image/png 1",
   ]);
+});
+
+test("an unverified member turns the adult switch on through adult verification", async ({
+  page,
+  analytics,
+}) => {
+  await member(page);
+  await page.goto("/characters/new");
+  await fill(page);
+  await step(page, "등록").click();
+  // The switch is there before verification; turning it on asks for it (CH-WEB-79).
+  const adult = page.locator("#ce_is_adult");
+  const toggle = page.locator("label.ce_switch", { has: adult });
+  await expect(adult).not.toBeChecked();
+  await toggle.click();
+  const dialog = page.getByRole("dialog", { name: "성인 인증" });
+  await expect(dialog).toBeVisible();
+  await sent(analytics, "adult_verification_viewed", {
+    source: "character_create",
+  });
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(adult).not.toBeChecked();
+
+  await toggle.click();
+  await dialog.getByRole("radio", { name: "남성" }).check();
+  await dialog.getByLabel("연", { exact: true }).pressSequentially("1999");
+  await page.keyboard.type("03");
+  const day = dialog.locator(".birth_part").nth(2);
+  await day.locator(".birth_toggle").click();
+  await day.getByRole("button", { name: "14", exact: true }).click();
+  await dialog.getByRole("button", { name: "확인" }).click();
+  await expect(dialog).toBeHidden();
+  // Passing turns the switch on and keeps what was typed.
+  await expect(adult).toBeChecked();
+  await step(page, "캐릭터 정보").click();
+  await expect(page.locator("#ce_name")).toHaveValue("눈 내리는 도시");
 });

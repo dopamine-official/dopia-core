@@ -150,6 +150,7 @@
     "save_failed": "Could not save. Try again.",
     "submit_failed": "Could not submit. Try again.",
     "adult_verification_required": "Adult characters need adult verification first.",
+    "adult_verification_rejected": "You don't meet the adult verification requirements, so this can't be an adult character.",
     "disabled": "Character creation is not available right now.",
     "load_failed": "Could not load the character.",
     "not_owner": "This is not your character.",

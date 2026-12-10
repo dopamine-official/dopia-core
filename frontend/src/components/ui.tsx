@@ -631,7 +631,10 @@ function SafeToggle({ onLogin }: { onLogin: () => void }) {
         if (!account.adult_verified) {
           finish("verification_required");
           // Passing turns adult mode on, so no separate change request (ACCOUNT web 2-2-7).
-          openAdultVerification({ onPassed: (next) => changeAccount(next) });
+          openAdultVerification({
+            source: "safe_toggle",
+            onPassed: (next) => changeAccount(next),
+          });
           return;
         }
         setBusy(true);
@@ -1238,12 +1241,13 @@ function AdultVerification({ request }: { request: AdultVerificationRequest }) {
   const { t, replaceAccount, closeAdultVerification } = useSession();
   const send = useOverlayTrack();
   const queryClient = useQueryClient();
+  const { source } = request;
   const viewed = useRef(false);
   useEffect(() => {
     if (viewed.current) return;
     viewed.current = true;
-    send("adult_verification_viewed");
-  }, [send]);
+    send("adult_verification_viewed", { source });
+  }, [send, source]);
   const [gender, setGender] = useState<"male" | "female" | "">("");
   const [birthDate, setBirthDate] = useState("");
   const [busy, setBusy] = useState(false);
@@ -1253,13 +1257,13 @@ function AdultVerification({ request }: { request: AdultVerificationRequest }) {
   // Closed without passing (TRACKING-PLAN 9-9); passing closes it through submit.
   const close = (method: CloseReason | "cancel") => {
     if (busy) return;
-    send("adult_verification_closed", { method, rejected });
+    send("adult_verification_closed", { source, method, rejected });
     closeAdultVerification();
   };
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (busy || rejected || !gender || !birthDate) return;
-    send("adult_verification_submit_clicked");
+    send("adult_verification_submit_clicked", { source });
     setBusy(true);
     setError("");
     let next;
@@ -1281,7 +1285,10 @@ function AdultVerification({ request }: { request: AdultVerificationRequest }) {
         return;
       }
       setBusy(false);
-      send("adult_verification_failed", { code: errorCode(failure) });
+      send("adult_verification_failed", {
+        source,
+        code: errorCode(failure),
+      });
       setError(
         failure instanceof ApiError && failure.status === 403
           ? "character.adult_mode_unavailable"

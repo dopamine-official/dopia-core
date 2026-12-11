@@ -9,3 +9,4 @@ playwright-report/
 .DS_Store
 # Adult preview images stay local: public/ is served without adult verification.
 frontend/public/images/mock/
+ai/evaluation/

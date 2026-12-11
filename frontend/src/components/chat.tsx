@@ -66,7 +66,7 @@ function UserNameModal({
 }: {
   roomId: string;
   characterId: string;
-  onSaved: () => void;
+  onSaved: () => Promise<void>;
 }) {
   const { t } = useSession();
   const [name, setName] = useState("");
@@ -112,7 +112,9 @@ function UserNameModal({
         return;
       }
     }
-    onSaved();
+    // Stays up only if the room read fails; unlocked so another press reads the room again.
+    await onSaved();
+    setBusy(false);
   }
   const typed = name.trim();
   return (
@@ -670,9 +672,9 @@ function ChatRoom({ roomId }: { roomId: string }) {
           roomId={roomId}
           characterId={result.data.character.id}
           onSaved={() => {
-            void query.invalidateQueries({ queryKey: key });
             // The room joins the recent list only once it has its first message.
             void query.invalidateQueries({ queryKey: ["recent"] });
+            return query.invalidateQueries({ queryKey: key });
           }}
         />
       )}

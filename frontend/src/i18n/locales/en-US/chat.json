@@ -45,5 +45,23 @@
     "title": "What should we call you?",
     "start": "Start",
     "failed": "Couldn't save the name. Please try again."
+  },
+  "model": {
+    "button": "Choose model, {name}",
+    "option": "{name}, {credits} credits",
+    "cost": "{credits} credits",
+    "disabled": "This model has been turned off. Switch to another model and try again."
+  },
+  "admin": {
+    "title": "Models",
+    "id": "Model ID",
+    "name": "Display name",
+    "credits": "Credits per turn",
+    "enabled": "On",
+    "default": "Default",
+    "name_of": "{id} display name",
+    "credits_of": "{id} credits per turn",
+    "enabled_of": "{id} on",
+    "default_of": "{id} default model"
   }
 }

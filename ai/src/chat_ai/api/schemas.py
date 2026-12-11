@@ -46,6 +46,7 @@ class HistoryItem(BaseModel):
 class ChatGeneration(BaseModel):
     model_config = ConfigDict(extra="ignore")
     locale: StrictStr
+    model: StrictStr | None = None  # a name under `models` in the model config; none: by is_adult
 
 
 class ChatTurnRequest(BaseModel):

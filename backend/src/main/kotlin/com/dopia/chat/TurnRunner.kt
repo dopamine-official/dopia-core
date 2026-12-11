@@ -147,7 +147,7 @@ class TurnRunner(
                         },
                     summary = material.summary,
                     userInput = started.userInput,
-                    generation = AiGeneration(started.locale),
+                    generation = AiGeneration(started.locale, started.modelId),
                 )
             val result =
                 ai.turn(

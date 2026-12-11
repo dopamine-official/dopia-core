@@ -40,6 +40,10 @@ data class RatingRequest(
     val rating: String?,
 )
 
+data class RoomModelRequest(
+    val modelId: String? = null,
+)
+
 @RestController
 @RequestMapping("/api/v1/chats")
 class ChatController(
@@ -92,6 +96,20 @@ class ChatController(
             throw ApiException.invalidInput(FieldError("user_name", if (typed.isEmpty()) "required" else "too_long"))
         }
         chat.saveUserName(identity, locale, uuid(roomId, "room_id"), typed)
+        return ResponseEntity.noContent().build()
+    }
+
+    @PutMapping("/{room_id}/model")
+    fun model(
+        identity: Identity,
+        @PathVariable("room_id") roomId: String,
+        @RequestBody body: RoomModelRequest,
+    ): ResponseEntity<Void> {
+        chat.setModel(
+            identity,
+            uuid(roomId, "room_id"),
+            body.modelId ?: throw ApiException.invalidInput(FieldError("model_id", "required")),
+        )
         return ResponseEntity.noContent().build()
     }
 

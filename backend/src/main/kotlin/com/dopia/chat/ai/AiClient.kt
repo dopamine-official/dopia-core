@@ -41,6 +41,8 @@ data class AiHistoryItem(
 
 data class AiGeneration(
     val locale: String,
+    /** The room's model: a name under `models` in the AI server's model config (AI 5-2). */
+    val model: String,
 )
 
 data class AiTurnRequest(

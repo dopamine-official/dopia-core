@@ -54,6 +54,8 @@ export type Turn = {
   finishes_at: number;
   status: "generating" | "completed" | "failed";
   behavior: Scenario["response"];
+  // What the reply cost, given back if it fails.
+  charged?: number;
 };
 export type StoredRoom = {
   room_id: string;
@@ -62,6 +64,8 @@ export type StoredRoom = {
   is_adult: boolean;
   // What the character calls the user. Unset until saved: the room has no first message until then.
   user_name?: string | null;
+  // The model the member picked; unset follows the default.
+  model_id?: string;
   messages: Message[];
   turns: Turn[];
   updated_at: string;
@@ -83,6 +87,16 @@ export type State = {
   credits?: Record<string, number>;
   // The Taipei date each member last attended on.
   attendance?: Record<string, string>;
+  // The chat models, as an admin left them (CHAT BE 3-2-7).
+  models?: StoredModel[];
+};
+export type StoredModel = {
+  id: string;
+  name: string;
+  provider: string;
+  credits_per_turn: number;
+  enabled: boolean;
+  is_default: boolean;
 };
 type Compliance = {
   consents: string[];
@@ -436,7 +450,97 @@ export function ownedRoom(state: State, roomId: string) {
   return room;
 }
 const SIGNUP_CREDITS = 1000;
-const TURN_CREDITS = 20;
+const MODELS: StoredModel[] = [
+  {
+    id: "deepseek_low",
+    name: "DeepSeek V4.1 Flash",
+    provider: "deepseek",
+    credits_per_turn: 20,
+    enabled: true,
+    is_default: true,
+  },
+  {
+    id: "opus_low",
+    name: "Claude Opus 5.5",
+    provider: "anthropic",
+    credits_per_turn: 20,
+    enabled: true,
+    is_default: false,
+  },
+  {
+    id: "luna_none",
+    name: "GPT-6 Luna",
+    provider: "openai",
+    credits_per_turn: 20,
+    enabled: true,
+    is_default: false,
+  },
+];
+const models = (state: State) =>
+  (state.models ??= MODELS.map((model) => ({ ...model })));
+/** The model a room generates with: the one picked for it, or the default. */
+function modelOf(state: State, room: StoredRoom) {
+  const all = models(state);
+  return (
+    all.find((model) => model.id === room.model_id) ??
+    all.find((model) => model.is_default)!
+  );
+}
+/** CHAT BE 4-2-10 */
+export function setRoomModel(state: State, roomId: string, modelId: string) {
+  const room = ownedRoom(state, roomId);
+  const model = models(state).find((value) => value.id === modelId);
+  if (!model)
+    throw new ApiError("invalid_input", 422, [
+      { field: "model_id", reason: "unknown" },
+    ]);
+  if (!model.enabled) throw new ApiError("model_disabled", 409);
+  room.model_id = model.id;
+}
+/** The preview has no admin list: every member is one, a guest is not (CHAT BE 5-1-1). */
+function admin(state: State) {
+  if (account(state).is_guest) throw new ApiError("not_found", 404);
+}
+export function adminModels(state: State) {
+  admin(state);
+  return { models: models(state) };
+}
+/** CHAT BE 4-2-11 */
+export function updateAdminModel(
+  state: State,
+  modelId: string,
+  input: {
+    name?: string;
+    credits_per_turn?: number;
+    enabled?: boolean;
+    is_default?: boolean;
+  },
+) {
+  admin(state);
+  const all = models(state);
+  const model = all.find((value) => value.id === modelId);
+  if (!model) throw new ApiError("not_found", 404);
+  const name = input.name?.trim();
+  const credits = input.credits_per_turn;
+  if (
+    !Object.keys(input).length ||
+    (name !== undefined && (!name || name.length > 40)) ||
+    (credits !== undefined &&
+      (!Number.isInteger(credits) || credits < 0 || credits > 1000)) ||
+    input.is_default === false
+  )
+    throw new ApiError("invalid_input", 422);
+  const enabled = input.enabled ?? model.enabled;
+  if (!enabled && (model.is_default || input.is_default))
+    throw new ApiError("default_model_must_be_enabled", 409);
+  if (input.is_default) for (const other of all) other.is_default = false;
+  Object.assign(model, {
+    name: name ?? model.name,
+    credits_per_turn: credits ?? model.credits_per_turn,
+    enabled,
+    is_default: model.is_default || !!input.is_default,
+  });
+}
 export function balance(state: State) {
   const user = account(state);
   if (user.is_guest) return 0;
@@ -465,11 +569,14 @@ export function attend(state: State) {
   }
   return credits(state);
 }
-/** A reply costs TURN_CREDITS, taken before it is generated (PAYMENT 4-1-4). */
-function spend(state: State) {
-  if (balance(state) < TURN_CREDITS)
+/** A reply costs what the room's model costs, taken before it is generated (PAYMENT 4-1-4). */
+function spend(state: State, room: StoredRoom) {
+  const model = modelOf(state, room);
+  if (!model.enabled) throw new ApiError("model_disabled", 409);
+  if (balance(state) < model.credits_per_turn)
     throw new ApiError("insufficient_credits", 402);
-  state.credits![account(state).account_id] -= TURN_CREDITS;
+  state.credits![account(state).account_id] -= model.credits_per_turn;
+  return model.credits_per_turn;
 }
 /** Chat waits for the required consents, then is for members only (CHAT 4-1-1, 4-1-3). */
 export function chatter(state: State) {
@@ -571,7 +678,7 @@ export function settle(state: State, now = Date.now()) {
       if (turn.behavior === "fail") {
         // A failed reply gives its credit back.
         if (state.credits?.[room.owner_id] !== undefined)
-          state.credits[room.owner_id] += TURN_CREDITS;
+          state.credits[room.owner_id] += turn.charged ?? 0;
         turn.status = "failed";
         userMessage.turn_status = "failed";
         userMessage.error_code = "mock_response_failed";
@@ -624,6 +731,20 @@ export function roomView(state: State, roomId: string, locale: Locale) {
     },
     messages: room.messages,
     generating: room.turns.some((turn) => turn.status === "generating"),
+    model: (({ id, name, provider, enabled }) => ({
+      id,
+      name,
+      provider,
+      enabled,
+    }))(modelOf(state, room)),
+    models: models(state)
+      .filter((model) => model.enabled)
+      .map(({ id, name, provider, credits_per_turn }) => ({
+        id,
+        name,
+        provider,
+        credits_per_turn,
+      })),
   };
 }
 export function recent(state: State, locale: Locale) {
@@ -674,7 +795,7 @@ export function startTurn(
   }
   if (room.turns.some((turn) => turn.status === "generating"))
     throw new ApiError("generation_in_progress", 409);
-  spend(state);
+  const charged = spend(state, room);
   const replies = lookup(state, room.character_id)!.texts[locale].replies;
   const behavior = state.scenario.response;
   if (behavior === "fail" || behavior === "disconnect")
@@ -692,6 +813,7 @@ export function startTurn(
     finishes_at: now + (behavior === "slow" ? 6500 : 2200),
     status: "generating",
     behavior,
+    charged,
   };
   room.messages.push({
     id: turn.user_message_id,
@@ -739,7 +861,7 @@ export function regenerate(
     throw new ApiError("generation_in_progress", 409);
   const turn = room.turns.findLast((value) => value.status === "completed");
   if (!turn) throw new ApiError("nothing_to_regenerate", 409);
-  spend(state);
+  spend(state, room);
   const replies = lookup(state, room.character_id)!.texts[locale].replies;
   // The next prepared reply, so the new one reads differently.
   turn.response =

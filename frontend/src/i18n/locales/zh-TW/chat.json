@@ -45,5 +45,23 @@
     "title": "該怎麼稱呼你呢？",
     "start": "開始",
     "failed": "無法儲存名稱，請再試一次。"
+  },
+  "model": {
+    "button": "選擇模型，{name}",
+    "option": "{name}，{credits} 點數",
+    "cost": "{credits} 點數",
+    "disabled": "這個模型已停用。請換成其他模型後再試一次。"
+  },
+  "admin": {
+    "title": "模型",
+    "id": "模型 ID",
+    "name": "顯示名稱",
+    "credits": "每回合點數",
+    "enabled": "啟用",
+    "default": "預設",
+    "name_of": "{id} 顯示名稱",
+    "credits_of": "{id} 每回合點數",
+    "enabled_of": "{id} 啟用",
+    "default_of": "{id} 預設模型"
   }
 }

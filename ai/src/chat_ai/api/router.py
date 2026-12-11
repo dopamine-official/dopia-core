@@ -104,6 +104,7 @@ def chat_input(request_id: str, account_id: str, body: ChatTurnRequest) -> ChatT
         locale=body.generation.locale.strip(),
         is_adult=body.character.is_adult,
         image_names=frozenset(image_lines),
+        model=(body.generation.model or "").strip() or None,
     )
 
 
@@ -132,6 +133,8 @@ async def chat_turn(
     state = request.app.state
     try:
         turn = chat_input(*_ids(x_request_id, x_account_id), body)
+        if turn.model and not state.llm.has(turn.model):
+            raise InputInvalid([{"field": "generation.model", "reason": "unknown"}])
     except InputInvalid as e:
         return failure_response(422, INPUT_INVALID, "input invalid", e.detail)
 

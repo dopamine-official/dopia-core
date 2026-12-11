@@ -669,7 +669,11 @@ function ChatRoom({ roomId }: { roomId: string }) {
         <UserNameModal
           roomId={roomId}
           characterId={result.data.character.id}
-          onSaved={() => void query.invalidateQueries({ queryKey: key })}
+          onSaved={() => {
+            void query.invalidateQueries({ queryKey: key });
+            // The room joins the recent list only once it has its first message.
+            void query.invalidateQueries({ queryKey: ["recent"] });
+          }}
         />
       )}
       {reporting && result.data && (

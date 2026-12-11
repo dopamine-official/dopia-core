@@ -405,6 +405,8 @@ test("sidebar toggles in the chat room, shortcut included", async ({
   await login(page);
   await card(page, "겨울").click();
   await expect(page).toHaveURL(/\/chats\//);
+  // The name modal would take the shortcut: wait until the room has its first message.
+  await expect(page.getByRole("log").locator("p").first()).toBeVisible();
   // A narrow screen starts with the drawer closed, a wide one with the sidebar open.
   const first = isMobile;
   const shown = async (open: boolean) => {
@@ -559,6 +561,10 @@ test("recent chat clicks from the chat room and My Page", async ({
   await startChat(page, "겨울");
   const second = await startChat(page, "골목 서점의 유진");
   await showRecent(page);
+  // The second room joins the list at its next read, once it has its first message.
+  await expect(
+    page.getByRole("button", { name: "골목 서점의 유진 대화 설정" }),
+  ).toBeVisible();
   await page.getByRole("link", { name: "겨울", exact: true }).click();
   const fromRoom = await sent(analytics, "recent_chat_clicked", {
     page: "chat_room",

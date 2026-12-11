@@ -133,7 +133,7 @@ routes:
     <<: *opus_low
 
   chat_adult:
-    <<: *deepseek_low
+    <<: *opus_low
 
   compact:
     <<: *luna_none

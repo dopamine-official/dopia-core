@@ -40,5 +40,10 @@
     "submit": "Report",
     "done": "Your report was received.",
     "limit": "You can't report any more today."
+  },
+  "user_name": {
+    "title": "What should we call you?",
+    "start": "Start",
+    "failed": "Couldn't save the name. Please try again."
   }
 }

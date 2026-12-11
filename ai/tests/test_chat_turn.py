@@ -118,6 +118,22 @@ async def test_chat_02_prologue_omitted_or_blank_leaves_the_block_out(harness) -
         assert "## Prologue" not in call.prompt.system and "{{" not in call.prompt.system
 
 
+async def test_chat_14_user_name_is_one_line_in_the_prompt_or_left_out(harness) -> None:
+    omitted = chat_body()
+    async with harness.client() as client:
+        for body in (chat_body(user_name="  하늘\n바다 "), omitted, chat_body(user_name=""), chat_body(user_name=None)):
+            r = await client.post("/api/v1/chat/turn", json=body, headers=ids("r"))
+            assert r.status_code == 200
+    named, *unnamed = (call.prompt.system for call in harness.adapter.calls)
+    assert "- The user's character is named 하늘 바다. " in named
+    assert (
+        named.index("## User's Character") < named.index("is named 하늘 바다") < named.index("## Language and Grammar")
+    )
+    for system in unnamed:
+        assert "is named" not in system and "## User's Character" in system
+    assert all("{{" not in system for system in (named, *unnamed))
+
+
 async def test_chat_04_route_selection(harness) -> None:
     async with harness.client() as client:
         for adult in (False, True):

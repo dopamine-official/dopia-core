@@ -15,6 +15,8 @@ data class RoomRow(
     val isAdult: Boolean,
     val lastMessageAt: Instant,
     val deleted: Boolean,
+    /** Null until the user saves one; the room has no first message until then. */
+    val userName: String?,
 )
 
 data class MessageRow(
@@ -73,9 +75,10 @@ class ChatRepository(
                 isAdult = rs.getBoolean("is_adult"),
                 lastMessageAt = rs.instant("last_message_at")!!,
                 deleted = rs.getObject("deleted_at") != null,
+                userName = rs.getString("user_name"),
             )
         }
-    private val roomColumns = "id, owner_account_id, character_id, is_adult, last_message_at, deleted_at"
+    private val roomColumns = "id, owner_account_id, character_id, is_adult, last_message_at, deleted_at, user_name"
 
     private val message =
         RowMapper { rs: ResultSet, _: Int ->
@@ -170,6 +173,17 @@ class ChatRepository(
             .param("adult", isAdult)
             .query(UUID::class.java)
             .single()
+
+    fun setUserName(
+        id: UUID,
+        userName: String,
+    ) {
+        jdbc
+            .sql("UPDATE chat_rooms SET user_name = :name WHERE id = :id")
+            .param("name", userName)
+            .param("id", id)
+            .update()
+    }
 
     fun touchRoom(id: UUID) {
         jdbc.sql("UPDATE chat_rooms SET last_message_at = now() WHERE id = :id").param("id", id).update()

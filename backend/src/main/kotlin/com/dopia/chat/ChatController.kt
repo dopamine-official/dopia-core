@@ -32,6 +32,10 @@ data class SendRequest(
     val clientMessageId: String?,
 )
 
+data class UserNameRequest(
+    val userName: String?,
+)
+
 data class RatingRequest(
     val rating: String?,
 )
@@ -74,6 +78,22 @@ class ChatController(
             .ok()
             .cacheControl(CacheControl.noStore().cachePrivate())
             .body(chat.view(identity, locale, uuid(roomId, "room_id")))
+
+    /** No name in the body: the room takes the account's nickname (4-2-9). */
+    @PutMapping("/{room_id}/user-name")
+    fun userName(
+        identity: Identity,
+        locale: RequestLocale,
+        @PathVariable("room_id") roomId: String,
+        @RequestBody body: UserNameRequest,
+    ): ResponseEntity<Void> {
+        val typed = body.userName?.filterNot { it.isISOControl() }?.trim()
+        if (typed != null && textLength(typed) !in 1..20) {
+            throw ApiException.invalidInput(FieldError("user_name", if (typed.isEmpty()) "required" else "too_long"))
+        }
+        chat.saveUserName(identity, locale, uuid(roomId, "room_id"), typed)
+        return ResponseEntity.noContent().build()
+    }
 
     @PutMapping("/{room_id}/messages/{message_id}/rating")
     @RequiresMember

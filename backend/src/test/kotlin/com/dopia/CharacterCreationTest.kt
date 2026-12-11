@@ -901,8 +901,11 @@ class CharacterCreationTest(
                 .get("chats")
                 .first { it.get("character").get("id").asString() == id }
                 .get("character")
-        assertEquals(200, creator.send("POST", "/chats/open", open, "application/json").statusCode())
-        assertEquals(200, visitor.send("POST", "/chats/open", open, "application/json").statusCode())
+        // A room is listed once it has its user name and first message; no name given takes the nickname.
+        for (browser in listOf(creator, visitor)) {
+            val room = json(browser.send("POST", "/chats/open", open, "application/json")).get("room_id").asString()
+            assertEquals(204, browser.send("PUT", "/chats/$room/user-name", "{}".toByteArray(), "application/json").statusCode())
+        }
         assertEquals("새 제목", recent(creator).get("name").asString())
         assertEquals(revisionImage, recent(creator).get("image_url").asString())
         assertEquals("눈 내리는 도시", recent(visitor).get("name").asString())

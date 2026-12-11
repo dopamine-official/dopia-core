@@ -72,7 +72,12 @@ async function room() {
     method: "POST",
     body: JSON.stringify({ character_id: characters[0].id }),
   });
-  return openSchema.parse(await response.json()).room_id;
+  const roomId = openSchema.parse(await response.json()).room_id;
+  await call(`/chats/${roomId}/user-name`, {
+    method: "PUT",
+    body: JSON.stringify({ user_name: "하늘" }),
+  });
+  return roomId;
 }
 describe("mock HTTP boundary", () => {
   it("returns contract-shaped localized data and structured validation errors", async () => {

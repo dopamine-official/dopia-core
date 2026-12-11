@@ -86,6 +86,8 @@ def chat_input(request_id: str, account_id: str, body: ChatTurnRequest) -> ChatT
     character["image_list"] = "\n".join(image_lines.values())
     # The template's example tag names the first image, so the example is always a usable one.
     character["image_example"] = next(iter(image_lines), "")
+    # One line in the prompt; empty leaves the name lines out.
+    character["user_name"] = " ".join((body.user_name or "").split())
     user_input = body.user_input.strip()
     if not user_input:
         detail.append({"field": "user_input", "reason": "empty"})

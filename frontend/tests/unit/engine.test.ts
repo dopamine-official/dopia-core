@@ -17,6 +17,7 @@ import {
   recordConsents,
   recent,
   roomView,
+  saveUserName,
   settle,
   startTurn,
   updateAdultMode,
@@ -34,7 +35,9 @@ function visitor() {
 function setup() {
   const state = visitor();
   login(state, "google");
-  const opened = openRoom(state, characters[0].id, "ko-KR");
+  const opened = openRoom(state, characters[0].id);
+  // A room can be talked in once it has its user name and, with it, its first message.
+  saveUserName(state, opened.room_id, "하늘", "ko-KR");
   return { state, roomId: opened.room_id };
 }
 /** A member who signed up earlier on another device: the mock logs in one member per provider. */
@@ -100,14 +103,46 @@ describe("account and conversation contracts", () => {
     expect(attend(state).balance).toBe(1200);
     expect(() => attend(visitor())).toThrow("member_required");
   });
+  it("gives a new room its first message once the user name is saved, typed or from the nickname", () => {
+    const state = visitor();
+    login(state, "google");
+    const roomId = openRoom(state, characters[0].id).room_id;
+    expect(roomView(state, roomId, "ko-KR")).toMatchObject({
+      user_name: null,
+      messages: [],
+    });
+    expect(recent(state, "ko-KR").chats).toEqual([]);
+    expect(() => startTurn(state, roomId, input(), "ko-KR")).toThrow(
+      "user_name_required",
+    );
+    for (const bad of ["  ", "가".repeat(21)])
+      expect(() => saveUserName(state, roomId, bad, "ko-KR")).toThrow(
+        "invalid_input",
+      );
+    saveUserName(state, roomId, " 하늘 ", "ko-KR");
+    const named = roomView(state, roomId, "ko-KR");
+    expect(named.user_name).toBe("하늘");
+    expect(named.messages.map((value) => value.content)).toEqual([
+      characters[0].texts["ko-KR"].first_message,
+    ]);
+    expect(recent(state, "ko-KR").chats).toHaveLength(1);
+    expect(() => saveUserName(state, roomId, "바다", "ko-KR")).toThrow(
+      "user_name_already_set",
+    );
+    // Closed without a name: the nickname is what the character calls the user.
+    ownedRoom(state, roomId).deleted = true;
+    const next = openRoom(state, characters[0].id).room_id;
+    saveUserName(state, next, null, "ko-KR");
+    expect(roomView(state, next, "ko-KR").user_name).toBe(
+      account(state).nickname,
+    );
+  });
   it("skips a saved room whose character no longer exists", () => {
     const { state, roomId } = setup();
-    const gone = openRoom(state, characters[1].id, "ko-KR").room_id;
+    const gone = openRoom(state, characters[1].id).room_id;
     const removed = crypto.randomUUID();
     ownedRoom(state, gone).character_id = removed;
-    expect(() => openRoom(state, removed, "ko-KR")).toThrow(
-      "character_not_found",
-    );
+    expect(() => openRoom(state, removed)).toThrow("character_not_found");
     expect(recent(state, "ko-KR").chats.map((value) => value.room_id)).toEqual([
       roomId,
     ]);
@@ -143,9 +178,7 @@ describe("account and conversation contracts", () => {
       consent_items: expect.any(Array),
     });
     recordConsents(state, account(state).consent_items);
-    expect(() => openRoom(state, adult.id, "ko-KR")).toThrow(
-      "adult_mode_required",
-    );
+    expect(() => openRoom(state, adult.id)).toThrow("adult_mode_required");
     expect(logout(state)).toMatchObject({
       is_guest: true,
       adult_mode: false,
@@ -158,16 +191,12 @@ describe("account and conversation contracts", () => {
   it("keeps chat for members: consent first, then a login", () => {
     const state = initialState();
     guest(state);
-    expect(() => openRoom(state, characters[0].id, "ko-KR")).toThrow(
-      "consent_required",
-    );
+    expect(() => openRoom(state, characters[0].id)).toThrow("consent_required");
     recordConsents(state, account(state).consent_items);
-    expect(() => openRoom(state, characters[0].id, "ko-KR")).toThrow(
-      "member_required",
-    );
+    expect(() => openRoom(state, characters[0].id)).toThrow("member_required");
     expect(state.rooms).toHaveLength(0);
     login(state, "google");
-    expect(openRoom(state, characters[0].id, "ko-KR").created).toBe(true);
+    expect(openRoom(state, characters[0].id).created).toBe(true);
   });
   it.each(["member"])(
     "normalizes a saved unlocked %s without changing identity or conversations",
@@ -208,7 +237,7 @@ describe("account and conversation contracts", () => {
     const { state, roomId } = setup();
     const original = account(state).account_id;
     expect(guest(state).account_id).toBe(original);
-    expect(openRoom(state, characters[0].id, "zh-TW")).toEqual({
+    expect(openRoom(state, characters[0].id)).toEqual({
       room_id: roomId,
       created: false,
     });
@@ -289,7 +318,7 @@ describe("account and conversation contracts", () => {
     const user = account(state);
     const turn = startTurn(state, roomId, input(), "ko-KR", 100);
     logout(state);
-    expect(() => openRoom(state, characters[1].id, "ko-KR")).toThrow();
+    expect(() => openRoom(state, characters[1].id)).toThrow();
     expect(login(state, "google").account_id).toBe(user.account_id);
     settle(state, turn.finishes_at);
     expect(recent(state, "ko-KR").chats.map((value) => value.room_id)).toEqual([
@@ -337,7 +366,7 @@ describe("account and conversation contracts", () => {
     settle(state, turn.finishes_at);
     expect(state.rooms[0].messages).toHaveLength(3);
     expect(recent(state, "ko-KR").chats).toHaveLength(0);
-    expect(openRoom(state, characters[0].id, "ko-KR").room_id).not.toBe(roomId);
+    expect(openRoom(state, characters[0].id).room_id).not.toBe(roomId);
   });
   it("lets verified members switch SAFE and keeps existing rooms when SAFE is enabled", () => {
     const { state } = setup();
@@ -347,18 +376,16 @@ describe("account and conversation contracts", () => {
     expect(home(state, "ko-KR").sections[0].characters).toEqual(
       expect.arrayContaining([expect.objectContaining({ id: adult.id })]),
     );
-    const roomId = openRoom(state, adult.id, "ko-KR").room_id;
+    const roomId = openRoom(state, adult.id).room_id;
     expect(updateAdultMode(state, false).adult_mode).toBe(false);
     expect(
       home(state, "ko-KR").sections[0].characters.some(
         (value) => value.id === adult.id,
       ),
     ).toBe(false);
-    expect(openRoom(state, adult.id, "ko-KR").room_id).toBe(roomId);
+    expect(openRoom(state, adult.id).room_id).toBe(roomId);
     ownedRoom(state, roomId).deleted = true;
-    expect(() => openRoom(state, adult.id, "ko-KR")).toThrow(
-      "adult_mode_required",
-    );
+    expect(() => openRoom(state, adult.id)).toThrow("adult_mode_required");
   });
   it("attributes completion to the room owner after logout", () => {
     const { state, roomId } = setup();

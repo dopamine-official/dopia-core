@@ -1,5 +1,6 @@
 package com.dopia.chat
 
+import com.dopia.account.AccountRepository
 import com.dopia.character.CharacterNotFound
 import com.dopia.character.CharacterService
 import com.dopia.common.ApiException
@@ -63,6 +64,8 @@ data class MessageView(
 
 data class RoomView(
     val roomId: UUID,
+    /** Null until the user saves one: the web asks for it then. */
+    val userName: String?,
     val character: CharacterSummary,
     val messages: List<MessageView>,
     val generating: Boolean,
@@ -99,6 +102,8 @@ sealed interface TurnStart {
         val isAdult: Boolean,
         val locale: String,
         val accountId: UUID,
+        /** Null only in a room made before rooms had one. */
+        val userName: String?,
         // The sender's adult mode and charge kind, for `server_turn_completed`.
         val adultMode: Boolean,
         val chargeType: String,
@@ -123,6 +128,7 @@ class ChatService(
     private val events: AppEvents,
     private val properties: AppProperties,
     private val credits: Credits,
+    private val accounts: AccountRepository,
 ) {
     private val log = LoggerFactory.getLogger(ChatService::class.java)
 
@@ -160,8 +166,8 @@ class ChatService(
                 repository.latestRoom(identity.accountId, characterId)?.let { return@execute OpenResponse(it.id, false) }
                 if (character.needsAdultMode) throw adultModeOff(locale)
                 if (!character.canOpenNewRoom) throw notFound()
+                // The first message waits for the user name (4-1-7).
                 val roomId = repository.insertRoom(identity.accountId, characterId, character.isAdult)
-                repository.insertMessage(roomId, null, 1, "assistant", character.firstMessage)
                 isAdult = character.isAdult
                 OpenResponse(roomId, true)
             }!!
@@ -174,6 +180,44 @@ class ChatService(
             )
         }
         return opened
+    }
+
+    // 4-1-7 user name
+
+    /** [typed] null: the modal was closed, so the room takes the account's nickname. */
+    fun saveUserName(
+        identity: Identity,
+        locale: RequestLocale,
+        roomId: UUID,
+        typed: String?,
+    ) {
+        tx.executeWithoutResult {
+            val room = repository.lockRoom(roomId)?.takeIf { !it.deleted && it.ownerAccountId == identity.accountId } ?: throw notFound()
+            if (room.userName !=
+                null
+            ) {
+                throw ApiException("user_name_already_set", HttpStatus.CONFLICT, message = "room already has a user name")
+            }
+            val name = typed ?: accounts.profiles(listOf(identity.accountId))[identity.accountId]?.first ?: throw notFound()
+            val character =
+                try {
+                    characters.forChat(room.characterId, locale.locale, adultAllowed = true, requesterId = identity.accountId)
+                } catch (error: CharacterNotFound) {
+                    throw notFound()
+                }
+            repository.setUserName(roomId, name)
+            // A room from before user names already has its first message.
+            if (repository.nextSeq(roomId) == 1) {
+                repository.insertMessage(
+                    roomId,
+                    null,
+                    1,
+                    "assistant",
+                    Placeholders.fill(character.firstMessage, name, character.characterName),
+                )
+                repository.touchRoom(roomId)
+            }
+        }
     }
 
     // 4-1-2 read
@@ -194,6 +238,7 @@ class ChatService(
             val messages = repository.messagesOf(roomId)
             RoomView(
                 roomId = roomId,
+                userName = room.userName,
                 character =
                     CharacterSummary(
                         character.id,
@@ -220,10 +265,12 @@ class ChatService(
             RecentResponse(
                 rooms.mapNotNull { room ->
                     val character = names[room.characterId] ?: return@mapNotNull null
+                    // A room with no message yet is not a conversation to come back to.
+                    val lastMessage = last[room.id] ?: return@mapNotNull null
                     RecentChat(
                         room.id,
                         CharacterSummary(character.id, character.name, character.imageUrl),
-                        last[room.id],
+                        lastMessage,
                         room.lastMessageAt,
                     )
                 },
@@ -297,6 +344,7 @@ class ChatService(
                 val room =
                     repository.lockRoom(roomId)?.takeIf { !it.deleted && it.ownerAccountId == identity.accountId } ?: throw notFound()
                 characterId = room.characterId
+                if (room.userName == null) throw ApiException("user_name_required", HttpStatus.CONFLICT, message = "room has no user name")
                 repository.findTurn(roomId, clientMessageId)?.let { existing ->
                     val userMessage = repository.findMessage(existing.userMessageId)!!
                     if (userMessage.content != content) {
@@ -359,6 +407,7 @@ class ChatService(
                     room.isAdult,
                     locale.locale,
                     identity.accountId,
+                    room.userName,
                     identity.adultMode,
                     chargeType,
                 )
@@ -408,6 +457,7 @@ class ChatService(
                     room.isAdult,
                     locale.locale,
                     identity.accountId,
+                    room.userName,
                     identity.adultMode,
                     "credit",
                     regeneratedFrom = turn.aiRequestId,

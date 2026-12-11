@@ -222,6 +222,10 @@ test("a failed recent list is recorded when shown, on each screen", async ({
   await login(page);
   await card(page, "겨울").click();
   await expect(page).toHaveURL(/\/chats\//);
+  // Naming the room reads the list again: answer the name modal while the read still fails.
+  await expect(
+    page.getByRole("textbox", { name: "메시지", exact: true }),
+  ).toBeEnabled();
   if (isMobile) await menuButton(page).click();
   await sent(analytics, "recent_chats_load_failed", { page: "chat_room" });
 

@@ -52,6 +52,8 @@ class ChatTurnRequest(BaseModel):
     model_config = ConfigDict(extra="ignore")
     character: Character
     prologue: StrictStr | None = None
+    # What the user's character is called in this room; a room made before rooms had one sends none.
+    user_name: StrictStr | None = None
     history: list[HistoryItem] = []
     summary: StrictStr | None = None
     user_input: StrictStr

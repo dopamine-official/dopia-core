@@ -60,6 +60,8 @@ export type StoredRoom = {
   owner_id: string;
   character_id: string;
   is_adult: boolean;
+  // What the character calls the user. Unset until saved: the room has no first message until then.
+  user_name?: string | null;
   messages: Message[];
   turns: Turn[];
   updated_at: string;
@@ -476,7 +478,7 @@ export function chatter(state: State) {
   if (user.is_guest) throw new ApiError("member_required", 403);
   return user;
 }
-export function openRoom(state: State, characterId: string, locale: Locale) {
+export function openRoom(state: State, characterId: string) {
   const user = chatter(state);
   const character = lookup(state, characterId);
   if (!character) throw new ApiError("character_not_found", 404);
@@ -506,17 +508,9 @@ export function openRoom(state: State, characterId: string, locale: Locale) {
     owner_id: user.account_id,
     character_id: character.id,
     is_adult: character.is_adult,
-    messages: [
-      {
-        id: id(),
-        role: "assistant",
-        content: character.texts[locale].first_message,
-        created_at: new Date().toISOString(),
-        client_message_id: null,
-        turn_status: null,
-        error_code: null,
-      },
-    ],
+    user_name: null,
+    // The first message waits for the user name (CHAT 4-1-7).
+    messages: [],
     turns: [],
     updated_at: new Date().toISOString(),
     deleted: false,
@@ -527,6 +521,42 @@ export function openRoom(state: State, characterId: string, locale: Locale) {
     room_id: room.room_id,
   });
   return { room_id: room.room_id, created: true };
+}
+/** `typed` null: the room takes the account's nickname (CHAT 4-1-7). */
+export function saveUserName(
+  state: State,
+  roomId: string,
+  typed: string | null,
+  locale: Locale,
+) {
+  const room = ownedRoom(state, roomId);
+  if (room.user_name) throw new ApiError("user_name_already_set", 409);
+  const name = typed?.trim() ?? account(state).nickname ?? "";
+  if (typed !== null && (!name || [...name].length > 20))
+    throw new ApiError("invalid_input", 422, [
+      { field: "user_name", reason: name ? "too_long" : "required" },
+    ]);
+  const character = lookup(state, room.character_id)!;
+  room.user_name = name;
+  // A room stored before user names already has its first message.
+  if (room.messages.length) return;
+  const names: Record<string, string> = {
+    user: name,
+    char: characterInfo(character, locale).name,
+  };
+  room.updated_at = new Date().toISOString();
+  room.messages.push({
+    id: id(),
+    role: "assistant",
+    content: character.texts[locale].first_message.replace(
+      /\{\{\s*(user|char)\s*\}\}/gi,
+      (_, key: string) => names[key.toLowerCase()],
+    ),
+    created_at: room.updated_at,
+    client_message_id: null,
+    turn_status: null,
+    error_code: null,
+  });
 }
 export function settle(state: State, now = Date.now()) {
   // A room whose preview character was removed is hidden everywhere, so nobody could
@@ -587,6 +617,7 @@ export function roomView(state: State, roomId: string, locale: Locale) {
   const character = lookup(state, room.character_id)!;
   return {
     room_id: roomId,
+    user_name: room.user_name ?? null,
     character: {
       ...characterInfo(character, locale),
       images: character.images ?? [],
@@ -603,6 +634,8 @@ export function recent(state: State, locale: Locale) {
         (room) =>
           !room.deleted &&
           room.owner_id === user.account_id &&
+          // A room with no message yet is not a conversation to come back to.
+          room.messages.length &&
           // Like the backend, skip a room whose character cannot be found.
           lookup(state, room.character_id),
       )
@@ -626,6 +659,7 @@ export function startTurn(
 ): Turn {
   chatter(state);
   const room = ownedRoom(state, roomId);
+  if (!room.user_name) throw new ApiError("user_name_required", 409);
   const existing = room.turns.find(
     (turn) => turn.client_message_id === input.client_message_id,
   );

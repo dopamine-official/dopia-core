@@ -47,6 +47,9 @@ data class AiTurnRequest(
     val character: AiCharacter,
     /** The room's first message. Never part of [history]. */
     val prologue: String,
+    /** What the user's character is called. Left out for a room that has none. */
+    @get:JsonInclude(JsonInclude.Include.NON_NULL)
+    val userName: String? = null,
     val history: List<AiHistoryItem>,
     val summary: String,
     val userInput: String,

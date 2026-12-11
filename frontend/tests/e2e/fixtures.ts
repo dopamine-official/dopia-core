@@ -9,8 +9,31 @@ export const test = base.extend<{
   analytics: Captured[];
   autoConsent: boolean;
   consent: void;
+  autoUserName: boolean;
+  userName: void;
 }>({
   autoConsent: [true, { option: true }],
+  autoUserName: [true, { option: true }],
+  // A new room asks what the character should call the user (CHAT web 2-2-2). Tests about
+  // other things answer whenever it is in the way; tests/e2e/user-name.spec.ts covers it.
+  userName: [
+    async ({ context, autoUserName }, use) => {
+      if (!autoUserName) return use();
+      const answer = (page: Page) =>
+        page.addLocatorHandler(
+          page.locator("dialog.user_name_modal"),
+          async (dialog) => {
+            await dialog.getByRole("textbox").fill("하늘");
+            await dialog.getByRole("button", { name: "시작" }).click();
+            await dialog.waitFor({ state: "detached" });
+          },
+        );
+      await Promise.all(context.pages().map(answer));
+      context.on("page", (page) => void answer(page));
+      await use();
+    },
+    { auto: true },
+  ],
   // The terms modal opens over every first visit (ACCOUNT web 2-2-6). Tests about other
   // screens agree through it whenever it is in the way; tests/e2e/compliance.spec.ts covers it.
   consent: [

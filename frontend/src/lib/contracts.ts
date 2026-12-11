@@ -65,6 +65,8 @@ export const messageSchema = z.object({
 export type Message = z.infer<typeof messageSchema>;
 export const roomSchema = z.object({
   room_id: z.string(),
+  // What the character calls the user here. Null until saved: the room asks for it then.
+  user_name: z.string().nullable().default(null),
   // `images` are the pictures a reply's {{img::name}} tags stand for (lib/scene-images.ts).
   character: characterSchema.extend({
     images: z

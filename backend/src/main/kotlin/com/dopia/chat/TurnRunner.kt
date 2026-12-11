@@ -113,6 +113,7 @@ class TurnRunner(
             }
             val character = characters.forChat(started.characterId, started.locale, adultAllowed = true, requesterId = started.accountId)
             val material = chat.aiMaterial(started)
+            val fill = { text: String -> Placeholders.fill(text, started.userName, character.characterName) }
             val request =
                 AiTurnRequest(
                     character =
@@ -120,15 +121,16 @@ class TurnRunner(
                             character.characterName,
                             character.gender,
                             character.age,
-                            character.personality,
-                            character.speechStyle,
-                            character.worldSetting,
+                            fill(character.personality),
+                            fill(character.speechStyle),
+                            fill(character.worldSetting),
                             started.isAdult,
-                            character.statusWindow?.let { AiStatusWindow(it.format, it.rules) },
+                            character.statusWindow?.let { AiStatusWindow(fill(it.format), it.rules?.let(fill)) },
                             // The pictures of a bundle share a name: the AI reads the bundle once.
-                            character.images.distinctBy { it.name.lowercase() }.map { AiImage(it.name, it.description) },
+                            character.images.distinctBy { it.name.lowercase() }.map { AiImage(it.name, fill(it.description)) },
                         ),
                     prologue = material.prologue,
+                    userName = started.userName,
                     // The room keeps picture addresses; the AI is told names, so it reads names back.
                     history =
                         material.history.map {

@@ -143,6 +143,7 @@ class ChatFlowTest(
         val opened = browser.json("POST", "/chats/open", """{"character_id":"$winter"}""")
         val room = opened.get("room_id").asString()
         assertEquals(room, browser.json("POST", "/chats/open", """{"character_id":"$winter"}""").get("room_id").asString())
+        browser.call("PUT", "/chats/$room/user-name", """{"user_name":"하늘"}""")
 
         val clientId = UUID.randomUUID().toString()
         val stream = send(browser, room, "안녕", clientId)
@@ -224,6 +225,7 @@ class ChatFlowTest(
         val browser = Browser()
         browser.login()
         val room = browser.json("POST", "/chats/open", """{"character_id":"$winter"}""").get("room_id").asString()
+        browser.call("PUT", "/chats/$room/user-name", """{"user_name":"하늘"}""")
         val roomId = UUID.fromString(room)
         val firstMessage =
             browser
@@ -305,6 +307,7 @@ class ChatFlowTest(
         val browser = Browser()
         browser.login()
         val room = browser.json("POST", "/chats/open", """{"character_id":"$winter"}""").get("room_id").asString()
+        browser.call("PUT", "/chats/$room/user-name", """{"user_name":"하늘"}""")
         // No images: an empty list, so the web knows every tag in a reply is unknown.
         assertEquals(
             0,
@@ -388,6 +391,7 @@ class ChatFlowTest(
         val browser = Browser()
         browser.login()
         val room = browser.json("POST", "/chats/open", """{"character_id":"$winter"}""").get("room_id").asString()
+        browser.call("PUT", "/chats/$room/user-name", """{"user_name":"하늘"}""")
         browser.json("PUT", "/mock/scenario", """{"response":"fail","home":"normal"}""")
         val stream = send(browser, room, "실패")
         assertTrue(stream.body().contains("event:failed"), stream.body())
@@ -409,6 +413,7 @@ class ChatFlowTest(
         val browser = Browser()
         browser.login()
         val room = browser.json("POST", "/chats/open", """{"character_id":"$winter"}""").get("room_id").asString()
+        browser.call("PUT", "/chats/$room/user-name", """{"user_name":"하늘"}""")
         val roomId = UUID.fromString(room)
 
         fun request() =
@@ -555,5 +560,97 @@ class ChatFlowTest(
         // The next message still follows the reply.
         assertTrue(send(browser, room, "그다음").body().contains("event:completed"))
         assertEquals(before.size() + 2, browser.json("GET", "/chats/$room").get("messages").size())
+    }
+
+    @Test
+    fun `BE-29 BE-30 a new room has no first message until its user name is saved, once, typed or from the nickname`() {
+        val browser = Browser()
+        val member = UUID.fromString(browser.login())
+
+        fun name(
+            room: String,
+            body: String,
+        ) = browser.call("PUT", "/chats/$room/user-name", body)
+
+        fun listed(room: String) = browser.json("GET", "/chats/recent").get("chats").any { it.get("room_id").asString() == room }
+
+        val original =
+            jdbc
+                .sql(
+                    "SELECT first_message::text FROM characters WHERE id = :id",
+                ).param("id", UUID.fromString(winter))
+                .query(String::class.java)
+                .single()
+        try {
+            jdbc
+                .sql(
+                    """
+                    UPDATE characters
+                    SET first_message = (SELECT jsonb_object_agg(key, value || ' {{user}}|{{ Char }}|{{affinity}}') FROM jsonb_each_text(first_message))
+                    WHERE id = :id
+                    """,
+                ).param("id", UUID.fromString(winter))
+                .update()
+            val room = browser.json("POST", "/chats/open", """{"character_id":"$winter"}""").get("room_id").asString()
+            val empty = browser.json("GET", "/chats/$room")
+            assertTrue(empty.get("user_name").isNull)
+            assertEquals(0, empty.get("messages").size())
+            assertEquals(false, listed(room))
+            // No name, no turn: nothing is charged or stored.
+            val refused = send(browser, room, "안녕")
+            assertEquals(409, refused.statusCode())
+            assertTrue(refused.body().contains("user_name_required"))
+            assertEquals(0, browser.json("GET", "/chats/$room").get("messages").size())
+
+            for (bad in listOf("", "   ", "가".repeat(21))) {
+                assertEquals(422, name(room, mapper.writeValueAsString(mapOf("user_name" to bad))).statusCode(), bad)
+            }
+            assertEquals(404, name(UUID.randomUUID().toString(), """{"user_name":"하늘"}""").statusCode())
+            val stranger = Browser().also { it.login() }
+            assertEquals(404, stranger.call("PUT", "/chats/$room/user-name", """{"user_name":"하늘"}""").statusCode())
+
+            assertEquals(204, name(room, mapper.writeValueAsString(mapOf("user_name" to "  ${"가".repeat(20)}  "))).statusCode())
+            val named = browser.json("GET", "/chats/$room")
+            val userName = "가".repeat(20)
+            assertEquals(userName, named.get("user_name").asString())
+            assertEquals(1, named.get("messages").size())
+            val first =
+                named
+                    .get("messages")
+                    .get(0)
+                    .get("content")
+                    .asString()
+            val characterName =
+                characters
+                    .forChat(
+                        UUID.fromString(winter),
+                        "ko-KR",
+                        adultAllowed = true,
+                        requesterId = member,
+                    ).characterName
+            assertTrue(first.contains("$userName|$characterName|{{affinity}}"), first)
+            assertTrue(listed(room))
+            // Saved once: a second name is refused and changes nothing.
+            val again = name(room, """{"user_name":"바다"}""")
+            assertEquals(409, again.statusCode())
+            assertTrue(again.body().contains("user_name_already_set"))
+            assertEquals(userName, browser.json("GET", "/chats/$room").get("user_name").asString())
+            assertTrue(send(browser, room, "안녕").body().contains("event:completed"))
+
+            // The modal closed with no name: the room takes the account's nickname.
+            browser.call("DELETE", "/chats/$room")
+            val next = browser.json("POST", "/chats/open", """{"character_id":"$winter"}""").get("room_id").asString()
+            assertNotEquals(room, next)
+            assertEquals(204, name(next, "{}").statusCode())
+            val nickname = browser.json("GET", "/account/me").get("nickname").asString()
+            assertEquals(nickname, browser.json("GET", "/chats/$next").get("user_name").asString())
+        } finally {
+            jdbc
+                .sql(
+                    "UPDATE characters SET first_message = :original::jsonb WHERE id = :id",
+                ).param("original", original)
+                .param("id", UUID.fromString(winter))
+                .update()
+        }
     }
 }

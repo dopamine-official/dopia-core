@@ -35,6 +35,10 @@ async function startChat(page: Page, name = "겨울") {
     await login(page);
   await card(page, name).click();
   await expect(page).toHaveURL(/\/chats\//);
+  // A room is listed once it has its user name, which the name modal asks for first.
+  await expect(
+    page.getByRole("textbox", { name: "메시지", exact: true }),
+  ).toBeEnabled();
   return page.url().split("/chats/")[1];
 }
 async function login(page: Page) {

@@ -307,13 +307,7 @@ export const handlers = [
         .object({ character_id: z.uuid() })
         .parse(await req.json());
       return json(
-        await run(req, (state) =>
-          engine.openRoom(
-            state,
-            character_id,
-            resolveLocale(req.headers.get("X-Locale")),
-          ),
-        ),
+        await run(req, (state) => engine.openRoom(state, character_id)),
       );
     }),
   ),
@@ -358,6 +352,23 @@ export const handlers = [
         ),
       ),
     ),
+  ),
+  http.put(
+    "/api/v1/chats/:room_id/user-name",
+    guarded(async (req, params) => {
+      const { user_name } = z
+        .object({ user_name: z.string().nullish() })
+        .parse(await req.json());
+      await run(req, (state) =>
+        engine.saveUserName(
+          state,
+          String(params.room_id),
+          user_name ?? null,
+          resolveLocale(req.headers.get("X-Locale")),
+        ),
+      );
+      return new HttpResponse(null, { status: 204 });
+    }),
   ),
   http.delete(
     "/api/v1/chats/:room_id",

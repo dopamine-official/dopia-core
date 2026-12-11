@@ -20,7 +20,7 @@ import {
 } from "@/lib/scene-images";
 import { Screen } from "./page";
 import { useMembersOnly, useSession } from "./providers";
-import { ErrorState, Icon, Loading, ProfileMenu } from "./ui";
+import { ErrorState, Icon, Loading, Modal, ProfileMenu } from "./ui";
 import { type RecentChat } from "./recent-chats";
 import { ReportModal } from "./report";
 import { Sidebar, useSidebar } from "./sidebar";
@@ -54,6 +54,120 @@ function turnIndex(room: Room | undefined, clientMessageId: string) {
     (message) => message.client_message_id === clientMessageId,
   );
   return found === -1 ? users.length + 1 : found + 1;
+}
+/**
+ * Asked once per room, before its first message: what the character calls the user.
+ * Closing it without a name starts the room with the account's nickname (CHAT web 2-2-2).
+ */
+function UserNameModal({
+  roomId,
+  characterId,
+  onSaved,
+}: {
+  roomId: string;
+  characterId: string;
+  onSaved: () => void;
+}) {
+  const { t } = useSession();
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const ids = { room_id: roomId, character_id: characterId };
+  // The dialog opens in the modal's layout effect and takes the focus to its close button.
+  useEffect(() => input.current?.focus(), []);
+  useEffect(() => {
+    track("user_name_modal_viewed", "chat_room", {
+      room_id: roomId,
+      character_id: characterId,
+    });
+  }, [roomId, characterId]);
+  /** `typed` null: no name was given, so the server saves the nickname. */
+  async function save(typed: string | null) {
+    if (busy) return;
+    setBusy(true);
+    setFailed(false);
+    try {
+      await request(`/chats/${roomId}/user-name`, {
+        method: "PUT",
+        body: JSON.stringify(typed === null ? {} : { user_name: typed }),
+      });
+      track("user_name_saved", "chat_room", {
+        ...ids,
+        used_nickname: typed === null,
+      });
+    } catch (error) {
+      // Named meanwhile (another tab) or gone: the room read that follows settles both.
+      const settled =
+        error instanceof ApiError &&
+        (error.code === "user_name_already_set" ||
+          [401, 403, 404].includes(error.status));
+      if (!settled) {
+        track("user_name_save_failed", "chat_room", {
+          ...ids,
+          code: errorCode(error),
+        });
+        setBusy(false);
+        setFailed(true);
+        return;
+      }
+    }
+    onSaved();
+  }
+  const typed = name.trim();
+  return (
+    <Modal
+      className="user_name_modal"
+      title={t("chat.user_name.title")}
+      onClose={(reason) => {
+        if (busy) return;
+        track("user_name_modal_closed", "chat_room", {
+          ...ids,
+          method: reason === "outside" ? "backdrop" : reason,
+        });
+        void save(null);
+      }}
+    >
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!typed || busy) return;
+          track("user_name_submit_clicked", "chat_room", {
+            ...ids,
+            name_length: [...typed].length,
+          });
+          void save(typed);
+        }}
+      >
+        <label className="field">
+          <input
+            ref={input}
+            aria-label={t("chat.user_name.title")}
+            autoComplete="off"
+            maxLength={20}
+            value={name}
+            disabled={busy}
+            onChange={(event) => setName(event.target.value)}
+            onKeyDown={(event) => {
+              // Enter that ends a Korean composition is not a submit.
+              if (event.key === "Enter" && event.nativeEvent.isComposing)
+                event.preventDefault();
+            }}
+          />
+        </label>
+        {failed && (
+          <p className="inline_error" role="alert">
+            {t("chat.user_name.failed")}
+          </p>
+        )}
+        <div className="modal_actions">
+          <button className="button primary" disabled={busy || !typed}>
+            {t("chat.user_name.start")}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
 }
 export function Chat({ roomId }: { roomId: string }) {
   // Chat is for members: a guest goes to the login modal over home and comes back here.
@@ -113,6 +227,16 @@ function ChatRoom({ roomId }: { roomId: string }) {
     refetchInterval: (query) =>
       query.state.data?.generating || pendingRef.current ? 600 : false,
   });
+  // Once the room has its name, typing can begin: the modal no longer holds the focus.
+  const unnamed = result.data?.user_name === null;
+  const asked = useRef(false);
+  useEffect(() => {
+    if (unnamed) asked.current = true;
+    else if (asked.current) {
+      asked.current = false;
+      textarea.current?.focus();
+    }
+  }, [unnamed]);
   /** Sent once however the room turns out gone: first read, a later refetch, or a send. */
   const recordRedirect = useCallback(
     (code: string) => {
@@ -541,6 +665,13 @@ function ChatRoom({ roomId }: { roomId: string }) {
           <ProfileMenu />
         </div>
       </header>
+      {unnamed && result.data && (
+        <UserNameModal
+          roomId={roomId}
+          characterId={result.data.character.id}
+          onSaved={() => void query.invalidateQueries({ queryKey: key })}
+        />
+      )}
       {reporting && result.data && (
         <ReportModal
           characterId={result.data.character.id}

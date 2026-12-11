@@ -122,6 +122,7 @@ class ServerEventsTest(
         assertTrue("merge_scheduled" !in login, login.toString())
 
         val room = browser.json("POST", "/chats/open", """{"character_id":"$winter"}""").get("room_id").asString()
+        browser.call("PUT", "/chats/$room/user-name", """{"user_name":"하늘"}""")
         browser.json("POST", "/chats/open", """{"character_id":"$winter"}""")
         val created = only(member, "server_room_created")
         assertEquals(room, created.properties["room_id"])
@@ -171,6 +172,7 @@ class ServerEventsTest(
         val browser = Browser()
         val member = browser.login()
         val room = browser.json("POST", "/chats/open", """{"character_id":"$winter"}""").get("room_id").asString()
+        browser.call("PUT", "/chats/$room/user-name", """{"user_name":"하늘"}""")
         browser.json("PUT", "/mock/scenario", """{"response":"fail","home":"normal"}""")
         browser.call("POST", "/chats/$room/messages", """{"content":"실패","client_message_id":"${UUID.randomUUID()}"}""")
         val failed = only(member, "server_turn_failed").properties
@@ -190,6 +192,7 @@ class ServerEventsTest(
         val browser = Browser()
         val member = browser.login()
         val room = browser.json("POST", "/chats/open", """{"character_id":"$winter"}""").get("room_id").asString()
+        browser.call("PUT", "/chats/$room/user-name", """{"user_name":"하늘"}""")
         val first =
             java.util.concurrent.CompletableFuture.supplyAsync {
                 browser.call("POST", "/chats/$room/messages", """{"content":"하나","client_message_id":"${UUID.randomUUID()}"}""")
@@ -209,6 +212,7 @@ class ServerEventsTest(
         val browser = Browser()
         val member = browser.login()
         val room = browser.json("POST", "/chats/open", """{"character_id":"$winter"}""").get("room_id").asString()
+        browser.call("PUT", "/chats/$room/user-name", """{"user_name":"하늘"}""")
         browser.call("POST", "/chats/$room/messages", """{"content":"안녕","client_message_id":"${UUID.randomUUID()}"}""")
         // The stub reports no token counts: left out instead of null.
         val completed = only(member, "server_turn_completed").properties
@@ -242,6 +246,7 @@ class ServerEventsTest(
         val browser = Browser()
         val member = browser.login()
         val room = browser.json("POST", "/chats/open", """{"character_id":"$winter"}""").get("room_id").asString()
+        browser.call("PUT", "/chats/$room/user-name", """{"user_name":"하늘"}""")
         browser.json("PUT", "/mock/scenario", """{"response":"slow","home":"normal"}""")
         val sending =
             java.util.concurrent.CompletableFuture.supplyAsync {

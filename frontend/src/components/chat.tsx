@@ -18,6 +18,7 @@ import {
   type SceneImage,
   type ScenePart,
 } from "@/lib/scene-images";
+import { ModelPicker } from "./model-picker";
 import { Screen } from "./page";
 import { useMembersOnly, useSession } from "./providers";
 import { ErrorState, Icon, Loading, Modal, ProfileMenu } from "./ui";
@@ -206,6 +207,7 @@ function ChatRoom({ roomId }: { roomId: string }) {
   const [error, setError] = useState("");
   // The last reply is being generated again at this member's request; it is hidden meanwhile.
   const [redoing, setRedoing] = useState(false);
+  const [picking, setPicking] = useState(false);
   const [reporting, setReporting] = useState(false);
   const [atBottom, setAtBottom] = useState(true);
   const pendingRef = useRef<Pending | null>(saved.pending);
@@ -229,6 +231,8 @@ function ChatRoom({ roomId }: { roomId: string }) {
     refetchInterval: (query) =>
       query.state.data?.generating || pendingRef.current ? 600 : false,
   });
+  // Turned off by an admin: nothing is sent until the member picks another model.
+  const modelOff = result.data?.model?.enabled === false;
   // Once the room has its name, typing can begin: the modal no longer holds the focus.
   const unnamed = result.data?.user_name === null;
   const asked = useRef(false);
@@ -356,9 +360,33 @@ function ChatRoom({ roomId }: { roomId: string }) {
       firstScroll.current = false;
     }
   }, [result.data, partial, pending]);
+  /** The room generates with another model from its next reply (CHAT web 4-1-6). */
+  async function pickModel(id: string) {
+    const room = result.data;
+    if (picking || !room?.model) return;
+    setPicking(true);
+    try {
+      await request(`/chats/${roomId}/model`, {
+        method: "PUT",
+        body: JSON.stringify({ model_id: id }),
+      });
+      track("chat_model_changed", "chat_room", {
+        room_id: roomId,
+        character_id: room.character.id,
+        from_model_id: room.model.id,
+        to_model_id: id,
+      });
+    } catch (error) {
+      notice(t(errorMessageKey(error)));
+    }
+    // Read again either way: a refused pick means the list on screen is out of date.
+    await query.invalidateQueries({ queryKey: key });
+    if (!disposed.current) setPicking(false);
+  }
   async function send(method: "button" | "enter") {
     const content = draftRef.current.trim();
     if (
+      modelOff ||
       !content ||
       content.length > 4000 ||
       sending.current ||
@@ -514,7 +542,11 @@ function ChatRoom({ roomId }: { roomId: string }) {
       if (disposed.current || abort.signal.aborted) return;
       failure =
         error instanceof ApiError &&
-        ["generation_in_progress", "insufficient_credits"].includes(error.code)
+        [
+          "generation_in_progress",
+          "insufficient_credits",
+          "model_disabled",
+        ].includes(error.code)
           ? errorMessageKey(error)
           : "chat.regenerate_failed";
     }
@@ -865,11 +897,20 @@ function ChatRoom({ roomId }: { roomId: string }) {
               limit: new Intl.NumberFormat(locale).format(4000),
             })}
           </span>
+          {result.data?.model && (
+            <ModelPicker
+              model={result.data.model}
+              models={result.data.models}
+              busy={picking}
+              onPick={(id) => void pickModel(id)}
+            />
+          )}
           <button
             className="send_button"
             type="submit"
             aria-label={t("chat.send")}
             disabled={
+              modelOff ||
               generating ||
               !draft.trim() ||
               draft.length > 4000 ||
@@ -880,9 +921,9 @@ function ChatRoom({ roomId }: { roomId: string }) {
             <Icon name="send" />
           </button>
         </div>
-        {error && (
+        {(modelOff || error) && (
           <p className="inline_error" role="alert">
-            {t(error)}
+            {t(modelOff ? "chat.model.disabled" : error)}
           </p>
         )}
       </form>

@@ -61,11 +61,13 @@ export function Icon({
     | "thumb_down"
     | "globe"
     | "flag"
+    | "check"
     | "more";
 }) {
   const paths = {
     menu: "M4 6h16M4 12h16M4 18h16",
     close: "m6 6 12 12M18 6 6 18",
+    check: "m5 12 5 5 9-10",
     send: "M12 19V5m-6 6 6-6 6 6",
     edit: "m16 3 5 5M4 15 16 3a2.1 2.1 0 0 1 5 5L9 20l-6 1z",
     arrow: "m9 5 7 7-7 7",

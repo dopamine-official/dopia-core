@@ -34,6 +34,7 @@ def make_settings(*, chat_timeout: float = 5.0, compact_timeout: float = 5.0, ro
             "chat_general": route("chat_general", "fake-general"),
             "chat_adult": route("chat_adult", "fake-adult"),
             "compact": route("compact", "fake-compact"),
+            "picked": route("picked", "fake-picked"),
         },
         provider_api_keys={},
         posthog_api_key=None,

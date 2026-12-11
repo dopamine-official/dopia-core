@@ -2,7 +2,8 @@
 # Changing a model = edit this file, commit, redeploy. No code change.
 #
 # `models` is the list of candidates, each defined once. `routes` picks one per route with
-# `<<: *name`. The server reads `routes` only.
+# `<<: *name`. A chat request may name a model (generation.model): its name here is the model's
+# ID in the backend's chat_models table, so a model members can pick must keep its name.
 #
 # provider: an adapter name (anthropic, openai, openrouter, gemini, fake). API keys come from
 #           environment variables named DEV_<PROVIDER>_API_KEY or PROD_<PROVIDER>_API_KEY.

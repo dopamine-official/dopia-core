@@ -3,6 +3,7 @@ package com.dopia
 import com.dopia.account.AccountService
 import com.dopia.character.CharacterService
 import com.dopia.character.StatusWindow
+import com.dopia.chat.Admins
 import com.dopia.chat.ChatRepository
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -36,6 +37,7 @@ class ChatFlowTest(
     @Autowired private val chats: ChatRepository,
     @Autowired private val characters: CharacterService,
     @Autowired private val jdbc: JdbcClient,
+    @Autowired private val admins: Admins,
 ) {
     private val mapper = ObjectMapper()
     private val winter = "3f2b1c0d-9e8f-4a7b-8c6d-5e4f3a2b1c0d"
@@ -517,7 +519,7 @@ class ChatFlowTest(
         assertEquals(listOf("none", "down"), rated.map { it.get("properties").get("rating").asString() })
         assertEquals(setOf(second), rated.map { it.get("properties").get("ai_request_id").asString() }.toSet())
         assertEquals(
-            "stub",
+            "deepseek_low",
             rated
                 .first()
                 .get("properties")
@@ -651,6 +653,128 @@ class ChatFlowTest(
                 ).param("original", original)
                 .param("id", UUID.fromString(winter))
                 .update()
+        }
+    }
+
+    @Test
+    fun `BE-31 BE-32 BE-33 a room generates with the model picked for it, at that model's price, unless the model is off`() {
+        val browser = Browser()
+        val member = UUID.fromString(browser.login())
+        val room = browser.json("POST", "/chats/open", """{"character_id":"$winter"}""").get("room_id").asString()
+        browser.call("PUT", "/chats/$room/user-name", """{"user_name":"하늘"}""")
+
+        fun balance() =
+            jdbc
+                .sql("SELECT COALESCE(sum(remaining), 0) FROM credit_grants WHERE account_id = :account")
+                .param("account", member)
+                .query(Int::class.java)
+                .single()
+
+        fun code(response: HttpResponse<String>) = mapper.readTree(response.body()).get("code").asString()
+
+        fun admin(
+            id: String,
+            body: String,
+        ) = browser.call("PATCH", "/admin/chat-models/$id", body)
+
+        try {
+            // Not an admin: the admin pages do not exist.
+            assertEquals(404, browser.call("GET", "/admin/chat-models").statusCode())
+            assertEquals("not_found", code(admin("opus_low", """{"enabled":false}""")))
+            admins.ids = setOf(member)
+            assertEquals(
+                listOf("deepseek_low", "opus_low", "luna_none"),
+                browser
+                    .json("GET", "/admin/chat-models")
+                    .get("models")
+                    .toList()
+                    .map { it.get("id").asString() },
+            )
+            assertEquals(204, admin("opus_low", """{"credits_per_turn":50,"name":"  Opus  "}""").statusCode())
+
+            // A room that picked none follows the default, and is charged its price.
+            val view = browser.json("GET", "/chats/$room")
+            assertEquals("deepseek_low", view.get("model").get("id").asString())
+            assertEquals(true, view.get("model").get("enabled").asBoolean())
+            assertEquals(
+                listOf("deepseek_low" to 20, "opus_low" to 50, "luna_none" to 20),
+                view.get("models").toList().map { it.get("id").asString() to it.get("credits_per_turn").asInt() },
+            )
+            assertEquals("Opus", view.get("models")[1].get("name").asString())
+            assertEquals("anthropic", view.get("models")[1].get("provider").asString())
+            val start = balance()
+            assertTrue(send(browser, room, "안녕").body().contains("event:completed"))
+            assertEquals(start - 20, balance())
+
+            // Picked: the next reply and its regeneration cost what that model costs.
+            assertEquals(422, browser.call("PUT", "/chats/$room/model", """{"model_id":"nope"}""").statusCode())
+            assertEquals(204, browser.call("PUT", "/chats/$room/model", """{"model_id":"opus_low"}""").statusCode())
+            assertEquals(
+                "opus_low",
+                browser
+                    .json("GET", "/chats/$room")
+                    .get("model")
+                    .get("id")
+                    .asString(),
+            )
+            assertTrue(send(browser, room, "또 안녕").body().contains("event:completed"))
+            assertEquals(start - 70, balance())
+            // The picked model's name is what the AI server was asked for.
+            assertEquals(
+                "opus_low",
+                jdbc
+                    .sql("SELECT model FROM chat_turns WHERE room_id = :room ORDER BY completed_at DESC LIMIT 1")
+                    .param("room", UUID.fromString(room))
+                    .query(String::class.java)
+                    .single(),
+            )
+            assertTrue(browser.call("POST", "/chats/$room/regenerate").body().contains("event:completed"))
+            assertEquals(start - 120, balance())
+
+            // Turned off: nothing is sent or charged until the member picks another model.
+            assertEquals(204, admin("opus_low", """{"enabled":false}""").statusCode())
+            val off = browser.json("GET", "/chats/$room")
+            assertEquals(false, off.get("model").get("enabled").asBoolean())
+            assertEquals(listOf("deepseek_low", "luna_none"), off.get("models").toList().map { it.get("id").asString() })
+            val messages = off.get("messages").size()
+            val refused = send(browser, room, "거기 있어?")
+            assertEquals(409, refused.statusCode())
+            assertEquals("model_disabled", code(refused))
+            assertEquals("model_disabled", code(browser.call("POST", "/chats/$room/regenerate")))
+            assertEquals("model_disabled", code(browser.call("PUT", "/chats/$room/model", """{"model_id":"opus_low"}""")))
+            assertEquals(start - 120, balance())
+            assertEquals(messages, browser.json("GET", "/chats/$room").get("messages").size())
+            assertEquals(204, browser.call("PUT", "/chats/$room/model", """{"model_id":"luna_none"}""").statusCode())
+            assertTrue(send(browser, room, "거기 있어?").body().contains("event:completed"))
+            assertEquals(start - 140, balance())
+
+            // The default is always one model that is on.
+            assertEquals("default_model_must_be_enabled", code(admin("deepseek_low", """{"enabled":false}""")))
+            assertEquals("default_model_must_be_enabled", code(admin("opus_low", """{"is_default":true}""")))
+            assertEquals(422, admin("opus_low", """{"credits_per_turn":-1}""").statusCode())
+            assertEquals(422, admin("opus_low", """{}""").statusCode())
+            assertEquals(422, admin("opus_low", """{"is_default":false}""").statusCode())
+            assertEquals(404, admin("nope", """{"enabled":true}""").statusCode())
+            assertEquals(204, admin("opus_low", """{"enabled":true,"is_default":true}""").statusCode())
+            val models = browser.json("GET", "/admin/chat-models").get("models")
+            assertEquals(listOf("opus_low"), models.filter { it.get("is_default").asBoolean() }.map { it.get("id").asString() })
+            // A room that picked none follows the new default.
+            val other = Browser().apply { login() }
+            val fresh = other.json("POST", "/chats/open", """{"character_id":"$winter"}""").get("room_id").asString()
+            assertEquals(
+                "opus_low",
+                other
+                    .json("GET", "/chats/$fresh")
+                    .get("model")
+                    .get("id")
+                    .asString(),
+            )
+        } finally {
+            admins.ids = emptySet()
+            jdbc.sql("UPDATE chat_rooms SET model_id = NULL").update()
+            jdbc.sql("UPDATE chat_models SET is_default = false, enabled = true, credits_per_turn = 20").update()
+            jdbc.sql("UPDATE chat_models SET is_default = true WHERE id = 'deepseek_low'").update()
+            jdbc.sql("UPDATE chat_models SET display_name = 'Claude Opus 5.5' WHERE id = 'opus_low'").update()
         }
     }
 }

@@ -2902,3 +2902,161 @@ body:has(.ce_app) .toast.visible {
     flex-basis: 100%;
   }
 }
+
+/* The room's model, left of the send button, and the list it opens (CHAT web 3-3-2). */
+.model_picker {
+  position: relative;
+  flex-shrink: 0;
+}
+.model_button {
+  height: 44px;
+  max-width: 220px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #3a3834;
+  background: #292826;
+  border-radius: 12px;
+  color: var(--ink);
+  font-size: 13px;
+}
+.model_button:disabled {
+  opacity: 0.6;
+}
+.provider_logo {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+.model_name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.model_list {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  min-width: 260px;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  border: 1px solid #3a3834;
+  background: #1f1e1c;
+  border-radius: 12px;
+  box-shadow: 0 8px 24px #0006;
+  z-index: 8;
+}
+.model_list button {
+  width: 100%;
+  padding: 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 8px;
+  color: var(--ink);
+  font-size: 14px;
+  text-align: left;
+}
+.model_list button:hover,
+.model_list button:focus-visible {
+  background: #2d2b28;
+}
+.model_list .model_name {
+  flex: 1;
+}
+.model_cost {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.model_check {
+  width: 18px;
+  height: 18px;
+  color: var(--green);
+  display: grid;
+  place-items: center;
+}
+.model_check svg {
+  width: 18px;
+  height: 18px;
+}
+.admin_page {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 48px 24px;
+}
+.admin_page h1 {
+  font-size: 22px;
+  margin: 0 0 24px;
+}
+.admin_models {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.admin_models th,
+.admin_models td {
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: middle;
+}
+.admin_models th {
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 12px;
+}
+.admin_model_id {
+  color: var(--muted);
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+}
+.admin_models input:not([type="checkbox"], [type="radio"]) {
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid #3a3834;
+  background: #1f1e1c;
+  border-radius: 8px;
+  color: var(--ink);
+}
+.admin_models input[type="number"] {
+  max-width: 110px;
+}
+.admin_models input[type="radio"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--green);
+}
+.admin_models input[role="switch"] {
+  appearance: none;
+  width: 38px;
+  height: 22px;
+  margin: 0;
+  border-radius: 11px;
+  background: #4a4743;
+  position: relative;
+  transition: background 0.15s;
+}
+.admin_models input[role="switch"]::before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #ebe8e3;
+  transition: transform 0.15s;
+}
+.admin_models input[role="switch"]:checked {
+  background: var(--green);
+}
+.admin_models input[role="switch"]:checked::before {
+  transform: translateX(16px);
+}
+.admin_models input:disabled {
+  opacity: 0.5;
+}

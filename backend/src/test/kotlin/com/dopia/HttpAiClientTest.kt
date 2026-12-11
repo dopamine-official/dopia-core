@@ -118,7 +118,7 @@ class HttpAiClientTest {
             history = emptyList(),
             summary = "",
             userInput = "hi",
-            generation = AiGeneration("ko-KR"),
+            generation = AiGeneration("ko-KR", "deepseek_low"),
         )
 
     @AfterEach
@@ -149,6 +149,7 @@ class HttpAiClientTest {
         assertEquals("opening", sent.get("prologue").asString())
         assertEquals(0, sent.get("history").size())
         assertEquals("hi", sent.get("user_input").asString())
+        assertEquals("deepseek_low", sent.get("generation").get("model").asString())
         // A character with the status window off: the object is left out, not sent as null.
         assertEquals(false, sent.get("character").has("status_window"))
         // Likewise a character without situation images sends no list.

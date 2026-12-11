@@ -57,7 +57,7 @@ class StubAiClient(
             output = reply,
             meta =
                 AiMeta(
-                    model = "stub",
+                    model = request.generation.model,
                     provider = "stub",
                     promptVersion = "stub_v1",
                     inputTokenCount = null,

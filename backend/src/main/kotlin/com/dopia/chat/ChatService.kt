@@ -69,6 +69,24 @@ data class RoomView(
     val character: CharacterSummary,
     val messages: List<MessageView>,
     val generating: Boolean,
+    /** The model this room generates with; turned off, the room cannot send. */
+    val model: RoomModel,
+    /** Every model that is on, for the picker. */
+    val models: List<ModelOption>,
+)
+
+data class RoomModel(
+    val id: String,
+    val name: String,
+    val provider: String,
+    val enabled: Boolean,
+)
+
+data class ModelOption(
+    val id: String,
+    val name: String,
+    val provider: String,
+    val creditsPerTurn: Int,
 )
 
 /** What the room contributes to an AI turn request (4-2-6). */
@@ -107,6 +125,8 @@ sealed interface TurnStart {
         // The sender's adult mode and charge kind, for `server_turn_completed`.
         val adultMode: Boolean,
         val chargeType: String,
+        /** The room's model when the turn started: `generation.model` of the AI request. */
+        val modelId: String,
         /** A regeneration: the AI request of the reply being replaced. */
         val regeneratedFrom: String? = null,
     ) : TurnStart
@@ -129,6 +149,7 @@ class ChatService(
     private val properties: AppProperties,
     private val credits: Credits,
     private val accounts: AccountRepository,
+    private val models: ChatModels,
 ) {
     private val log = LoggerFactory.getLogger(ChatService::class.java)
 
@@ -251,8 +272,24 @@ class ChatService(
                         MessageView(it.id, it.role, it.content, it.createdAt, it.clientMessageId, it.turnStatus, it.errorCode, it.rating)
                     },
                 generating = messages.any { it.turnStatus == "generating" },
+                model = models.of(room).let { RoomModel(it.id, it.displayName, it.provider, it.enabled) },
+                models = models.all().filter { it.enabled }.map { ModelOption(it.id, it.displayName, it.provider, it.creditsPerTurn) },
             )
         }!!
+
+    /** 4-2-10: the room generates with this model from its next reply. */
+    fun setModel(
+        identity: Identity,
+        roomId: UUID,
+        modelId: String,
+    ) {
+        tx.executeWithoutResult {
+            val room = ownedRoom(identity, roomId)
+            val model = models.all().firstOrNull { it.id == modelId } ?: throw ApiException.invalidInput(FieldError("model_id", "unknown"))
+            if (!model.enabled) throw models.disabled()
+            repository.setRoomModel(room.id, model.id)
+        }
+    }
 
     fun recent(
         identity: Identity,
@@ -366,9 +403,11 @@ class ChatService(
                     }
                 }
                 if (repository.hasGeneratingTurn(roomId)) throw inProgress()
+                // A model that is off generates nothing; the member picks another (2-2 모델 선택).
+                val model = models.of(room).takeIf { it.enabled } ?: throw models.disabled()
                 // Only members chat, so every turn is a credit turn.
                 val chargeType = "credit"
-                val chargeId = UUID.randomUUID().takeIf { credits.turnCost > 0 }
+                val chargeId = UUID.randomUUID().takeIf { model.creditsPerTurn > 0 }
                 val seq = repository.nextSeq(roomId)
                 val userMessageId = repository.insertMessage(roomId, null, seq, "user", content)
                 val aiRequestId = UUID.randomUUID().toString()
@@ -384,7 +423,7 @@ class ChatService(
                         chargeId,
                     )
                 // Short of credits: the exception undoes the message and the turn.
-                chargeId?.let { credits.charge(it, identity.accountId, turnId, credits.turnCost) }
+                chargeId?.let { credits.charge(it, identity.accountId, turnId, model.creditsPerTurn) }
                 repository.linkMessageTurn(userMessageId, turnId)
                 repository.touchRoom(roomId)
                 events.note(
@@ -410,6 +449,7 @@ class ChatService(
                     room.userName,
                     identity.adultMode,
                     chargeType,
+                    model.id,
                 )
             }!!
         } catch (error: DuplicateKeyException) {
@@ -435,16 +475,17 @@ class ChatService(
                     repository.lockRoom(roomId)?.takeIf { !it.deleted && it.ownerAccountId == identity.accountId } ?: throw notFound()
                 characterId = room.characterId
                 if (repository.hasGeneratingTurn(roomId)) throw inProgress()
+                val model = models.of(room).takeIf { it.enabled } ?: throw models.disabled()
                 // Only a reply that ends the conversation: the room's first message is no turn.
                 val turn =
                     repository.lastTurn(roomId)
                         ?: throw ApiException("nothing_to_regenerate", HttpStatus.CONFLICT, message = "no reply to regenerate")
                 val user = repository.findMessage(turn.userMessageId)!!
                 val aiRequestId = UUID.randomUUID().toString()
-                // A regeneration costs what a turn costs; the charge is refunded if it fails.
-                val chargeId = UUID.randomUUID().takeIf { credits.turnCost > 0 }
+                // A regeneration costs what a turn costs with the room's model now; the charge is refunded if it fails.
+                val chargeId = UUID.randomUUID().takeIf { model.creditsPerTurn > 0 }
                 if (!repository.restartTurn(turn.id, aiRequestId, properties.instanceId, chargeId)) throw inProgress()
-                chargeId?.let { credits.charge(it, identity.accountId, turn.id, credits.turnCost) }
+                chargeId?.let { credits.charge(it, identity.accountId, turn.id, model.creditsPerTurn) }
                 TurnStart.Started(
                     turn.id,
                     roomId,
@@ -460,6 +501,7 @@ class ChatService(
                     room.userName,
                     identity.adultMode,
                     "credit",
+                    model.id,
                     regeneratedFrom = turn.aiRequestId,
                 )
             }!!

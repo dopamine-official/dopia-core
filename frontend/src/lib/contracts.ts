@@ -75,8 +75,40 @@ export const roomSchema = z.object({
   }),
   messages: z.array(messageSchema),
   generating: z.boolean(),
+  // The model this room generates with. Turned off, the room cannot send until another is picked.
+  model: z
+    .object({
+      id: z.string(),
+      name: z.string(),
+      provider: z.string(),
+      enabled: z.boolean().default(true),
+    })
+    .optional(),
+  // Every model that is on, in the order the picker lists them.
+  models: z
+    .array(
+      z.object({
+        id: z.string(),
+        name: z.string(),
+        provider: z.string(),
+        credits_per_turn: z.number(),
+      }),
+    )
+    .default([]),
 });
 export type Room = z.infer<typeof roomSchema>;
+const adminModelSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  provider: z.string(),
+  credits_per_turn: z.number(),
+  enabled: z.boolean(),
+  is_default: z.boolean(),
+});
+export type AdminModel = z.infer<typeof adminModelSchema>;
+export const adminModelsSchema = z.object({
+  models: z.array(adminModelSchema),
+});
 export const recentSchema = z.object({
   chats: z.array(
     z.object({

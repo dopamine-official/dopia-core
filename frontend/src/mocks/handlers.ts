@@ -354,6 +354,41 @@ export const handlers = [
     ),
   ),
   http.put(
+    "/api/v1/chats/:room_id/model",
+    guarded(async (req, params) => {
+      const { model_id } = z
+        .object({ model_id: z.string() })
+        .parse(await req.json());
+      await run(req, (state) =>
+        engine.setRoomModel(state, String(params.room_id), model_id),
+      );
+      return new HttpResponse(null, { status: 204 });
+    }),
+  ),
+  http.get(
+    "/api/v1/admin/chat-models",
+    guarded(async (req) =>
+      HttpResponse.json(await run(req, (state) => engine.adminModels(state))),
+    ),
+  ),
+  http.patch(
+    "/api/v1/admin/chat-models/:model_id",
+    guarded(async (req, params) => {
+      const input = z
+        .object({
+          name: z.string().optional(),
+          credits_per_turn: z.number().optional(),
+          enabled: z.boolean().optional(),
+          is_default: z.boolean().optional(),
+        })
+        .parse(await req.json());
+      await run(req, (state) =>
+        engine.updateAdminModel(state, String(params.model_id), input),
+      );
+      return new HttpResponse(null, { status: 204 });
+    }),
+  ),
+  http.put(
     "/api/v1/chats/:room_id/user-name",
     guarded(async (req, params) => {
       const { user_name } = z

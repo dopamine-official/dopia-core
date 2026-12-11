@@ -24,6 +24,7 @@ class ChatTurnInput:
     locale: str
     is_adult: bool
     image_names: frozenset[str] = frozenset()  # the names in image_list, for checking the reply's tags
+    model: str | None = None  # the model the request names; none: the route for is_adult
 
     @property
     def has_status_window(self) -> bool:
@@ -31,11 +32,11 @@ class ChatTurnInput:
 
     @property
     def route_name(self) -> str:
-        return "chat_adult" if self.is_adult else "chat_general"
+        return self.model or ("chat_adult" if self.is_adult else "chat_general")
 
     @property
     def model_route(self) -> str:
-        return "adult" if self.is_adult else "general"
+        return self.model or ("adult" if self.is_adult else "general")
 
 
 @dataclass(frozen=True)

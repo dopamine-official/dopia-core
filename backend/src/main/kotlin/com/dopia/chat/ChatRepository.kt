@@ -17,6 +17,8 @@ data class RoomRow(
     val deleted: Boolean,
     /** Null until the user saves one; the room has no first message until then. */
     val userName: String?,
+    /** The model the member picked; null follows the default model. */
+    val modelId: String? = null,
 )
 
 data class MessageRow(
@@ -76,9 +78,10 @@ class ChatRepository(
                 lastMessageAt = rs.instant("last_message_at")!!,
                 deleted = rs.getObject("deleted_at") != null,
                 userName = rs.getString("user_name"),
+                modelId = rs.getString("model_id"),
             )
         }
-    private val roomColumns = "id, owner_account_id, character_id, is_adult, last_message_at, deleted_at, user_name"
+    private val roomColumns = "id, owner_account_id, character_id, is_adult, last_message_at, deleted_at, user_name, model_id"
 
     private val message =
         RowMapper { rs: ResultSet, _: Int ->
@@ -181,6 +184,17 @@ class ChatRepository(
         jdbc
             .sql("UPDATE chat_rooms SET user_name = :name WHERE id = :id")
             .param("name", userName)
+            .param("id", id)
+            .update()
+    }
+
+    fun setRoomModel(
+        id: UUID,
+        modelId: String,
+    ) {
+        jdbc
+            .sql("UPDATE chat_rooms SET model_id = :model WHERE id = :id")
+            .param("model", modelId)
             .param("id", id)
             .update()
     }

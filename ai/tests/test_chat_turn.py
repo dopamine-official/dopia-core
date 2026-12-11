@@ -118,6 +118,18 @@ async def test_chat_02_prologue_omitted_or_blank_leaves_the_block_out(harness) -
         assert "## Prologue" not in call.prompt.system and "{{" not in call.prompt.system
 
 
+async def test_chat_15_the_request_names_the_model(harness) -> None:
+    async with harness.client() as client:
+        for generation in ({"locale": "ko-KR", "model": "picked"}, {"locale": "ko-KR"}):
+            r = await client.post("/api/v1/chat/turn", json=chat_body(generation=generation), headers=ids("r"))
+            assert r.status_code == 200
+        unknown = chat_body(generation={"locale": "ko-KR", "model": "nope"})
+        r = await client.post("/api/v1/chat/turn", json=unknown, headers=ids("r"))
+    assert [call.model for call in harness.adapter.calls] == ["fake-picked", "fake-general"]
+    assert r.status_code == 422 and r.json()["code"] == "input_invalid"
+    assert r.json()["detail"] == [{"field": "generation.model", "reason": "unknown"}]
+
+
 async def test_chat_14_user_name_is_one_line_in_the_prompt_or_left_out(harness) -> None:
     omitted = chat_body()
     async with harness.client() as client:

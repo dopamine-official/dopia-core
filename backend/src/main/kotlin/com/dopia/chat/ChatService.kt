@@ -174,6 +174,7 @@ class ChatService(
         identity: Identity,
         locale: RequestLocale,
         characterId: UUID,
+        newRoom: Boolean = false,
     ): OpenResponse {
         var isAdult = false
         val opened =
@@ -184,7 +185,8 @@ class ChatService(
                     } catch (error: CharacterNotFound) {
                         throw notFound()
                     }
-                repository.latestRoom(identity.accountId, characterId)?.let { return@execute OpenResponse(it.id, false) }
+                // A creator testing a character under review starts over each time; the rooms there stay (4-1-1).
+                if (!newRoom) repository.latestRoom(identity.accountId, characterId)?.let { return@execute OpenResponse(it.id, false) }
                 if (character.needsAdultMode) throw adultModeOff(locale)
                 if (!character.canOpenNewRoom) throw notFound()
                 // The first message waits for the user name (4-1-7).

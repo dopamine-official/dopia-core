@@ -16,6 +16,11 @@ import { Screen, useTrack } from "./page";
 import { ErrorState, Loading, Modal, SiteHeader } from "./ui";
 import { Sidebar, useSidebar } from "./sidebar";
 
+/** Under review or rejected, itself or its revision (CHARACTER web 2-2-6). */
+const underReview = (character: MyCharacter) =>
+  [character.status, character.revision_status].some(
+    (status) => status === "pending" || status === "rejected",
+  );
 /** The creator's own characters, newest change first (CHARACTER web 2-2-6). */
 export function MyCharacters() {
   return (
@@ -106,7 +111,11 @@ function List() {
     try {
       const room = await api("/chats/open", openSchema, {
         method: "POST",
-        body: JSON.stringify({ character_id: character.id }),
+        body: JSON.stringify({
+          character_id: character.id,
+          // One under review is being tested: each chat starts over, the rooms there stay.
+          ...(underReview(character) && { new_room: true }),
+        }),
       });
       if (!alive.current) return;
       await query.invalidateQueries({ queryKey: ["recent"] });

@@ -303,11 +303,13 @@ export const handlers = [
     guarded(async (req) => {
       // Like the server: who may chat is checked before the body.
       await run(req, (state) => engine.chatter(state));
-      const { character_id } = z
-        .object({ character_id: z.uuid() })
+      const { character_id, new_room } = z
+        .object({ character_id: z.uuid(), new_room: z.boolean().optional() })
         .parse(await req.json());
       return json(
-        await run(req, (state) => engine.openRoom(state, character_id)),
+        await run(req, (state) =>
+          engine.openRoom(state, character_id, new_room),
+        ),
       );
     }),
   ),

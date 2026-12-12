@@ -126,6 +126,12 @@ describe("account and conversation contracts", () => {
       characters[0].texts["ko-KR"].first_message,
     ]);
     expect(recent(state, "ko-KR").chats).toHaveLength(1);
+    // Asked for a new room: one more is made and the room there stays.
+    const another = openRoom(state, characters[0].id, true);
+    expect(another.created).toBe(true);
+    expect(another.room_id).not.toBe(roomId);
+    expect(roomView(state, roomId, "ko-KR").messages).toHaveLength(1);
+    ownedRoom(state, another.room_id).deleted = true;
     expect(() => saveUserName(state, roomId, "바다", "ko-KR")).toThrow(
       "user_name_already_set",
     );

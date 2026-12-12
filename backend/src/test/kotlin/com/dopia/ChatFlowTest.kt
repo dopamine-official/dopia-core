@@ -146,6 +146,12 @@ class ChatFlowTest(
         val room = opened.get("room_id").asString()
         assertEquals(room, browser.json("POST", "/chats/open", """{"character_id":"$winter"}""").get("room_id").asString())
         browser.call("PUT", "/chats/$room/user-name", """{"user_name":"하늘"}""")
+        // Asked for a new room: one more is made, and the room there keeps its messages.
+        val another = browser.json("POST", "/chats/open", """{"character_id":"$winter","new_room":true}""")
+        assertEquals(true, another.get("created").asBoolean())
+        assertNotEquals(room, another.get("room_id").asString())
+        assertEquals(1, browser.json("GET", "/chats/$room").get("messages").size())
+        browser.call("DELETE", "/chats/${another.get("room_id").asString()}")
 
         val clientId = UUID.randomUUID().toString()
         val stream = send(browser, room, "안녕", clientId)

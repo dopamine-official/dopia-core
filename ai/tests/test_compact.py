@@ -67,7 +67,7 @@ async def test_cmp_03_normal_response_and_int_02(harness_factory) -> None:
     body = r.json()
     assert body["summary"] == "사용자는 지난달 타이베이로 이사함."
     meta = body["meta"]
-    assert meta["model"] == "fake-compact" and meta["provider"] == "fake" and meta["prompt_version"] == "compact_v3"
+    assert meta["model"] == "fake-compact" and meta["provider"] == "fake" and meta["prompt_version"] == "compact_v4"
     assert meta["input_token_count"] == 120 and meta["output_token_count"] == 30
     assert "ttft_ms" not in meta and isinstance(meta["generation_ms"], int)
 

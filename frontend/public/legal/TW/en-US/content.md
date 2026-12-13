@@ -44,7 +44,7 @@ Conflict, villains, violence and crime within a story are allowed as long as the
 ### 4 Reporting and handling
 
 1. Characters created by members are published after the Company reviews whether they comply with this policy. If a character does not comply, the Company gives the reason and does not publish it.
-2. Anyone may report content that violates this policy to dopia.help@gmail.com. The report should state the name or address of the character and the reason it is considered a violation.
+2. Anyone may report content that violates this policy to dopia.help@gmail.com. The report should state the name or link of the character and the reason it is considered a violation.
 3. The Company checks the report and, if there is a violation, makes the content private or deletes it and applies sanctions under section 5, then informs the reporter of the result.
 
 ### 5 Sanctions

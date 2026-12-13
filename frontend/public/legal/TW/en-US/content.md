@@ -10,7 +10,7 @@ This policy applies to the following content in the Service. It applies together
 |---|---|
 | Characters | Name, introduction, settings, first message, images |
 | Chats | Messages a user sends and content a user asks AI to generate |
-| Profiles | Nickname and profile picture |
+| Profiles | Nickname and profile photo |
 
 ### 2 Prohibited content
 
@@ -39,7 +39,7 @@ Conflict, villains, violence and crime within a story are allowed as long as the
 
 1. A character that contains sexual depiction or is intended for sexual conversation must be registered as an adult character. Adult characters can be created only by members who have completed adult verification.
 2. Adult characters are shown only to users who have turned adult mode on.
-3. Nicknames and profile pictures must not contain sexual depiction.
+3. Nicknames and profile photos must not contain sexual depiction.
 
 ### 4 Reporting and handling
 

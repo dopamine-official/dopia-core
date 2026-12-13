@@ -696,6 +696,23 @@ p {
   overflow: auto;
   white-space: pre-wrap;
 }
+/* The document's sizes are set for the small consent box; in the policy modal the body is 15px. */
+.policy_body .legal_document h2,
+.policy_body .legal_document h3,
+.policy_body .legal_document h4,
+.policy_body .legal_document h5 {
+  margin: 22px 0 8px;
+  font-size: 16px;
+}
+.policy_body .legal_document h3 {
+  font-size: 18px;
+}
+.policy_body .legal_document > :first-child {
+  margin-top: 0;
+}
+.policy_body .legal_document table {
+  font-size: 14px;
+}
 .charge_tabs {
   display: flex;
   gap: 4px;

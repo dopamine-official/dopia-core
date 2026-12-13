@@ -122,7 +122,7 @@ Users must not do any of the following.
 ### Article 11 Account deletion and termination
 
 1. A member may delete their account at any time with the account deletion function in the Service.
-2. On deletion, the member is logged out immediately and can no longer log in to that account, and the deletion cannot be undone.
+2. On deletion, the member is signed out immediately and can no longer log in to that account, and the deletion cannot be undone.
 3. The information and conversations of a deleted account are deleted after the period set by the regional appendix. Records that must be kept by law are stored separately for that period.
 4. On deletion, all credits remaining in the account expire. The Company informs the member of this and obtains confirmation before deletion.
 5. Signing up again with the same external account after deletion creates a new account, and the conversations, credits and adult verification result of the previous account do not carry over.
@@ -147,7 +147,7 @@ The following provisions also apply to users who use the Service in Taiwan. Wher
 
 Added to Article 1, paragraph 1 of the common text.
 
-1. The name of the Service provided in Taiwan is the name shown in the translated version.
+1. The name of the Service provided in Taiwan is Dopia.
 
 #### Article 2 Age of use and adult mode
 

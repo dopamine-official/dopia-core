@@ -10,7 +10,7 @@ dopamine (the "Company") collects the following information to provide the Servi
 |---|---|
 | Guest use | An identifier that distinguishes the browser (cookie), record of consent to the terms |
 | Sign-up | Identifier of the external account, email address, name |
-| Profile | Nickname, profile picture |
+| Profile | Nickname, profile photo |
 | Adult verification | Gender, date of birth |
 | Use of the Service | Messages the user sends and AI responses, settings and images of characters created by members |
 | Collected automatically | Date and time of access, IP address, device and browser information, cookies, record of actions in the Service, record of consent to the terms |
@@ -28,7 +28,7 @@ The Company does not collect payment information.
 
 | Purpose | Information used |
 |---|---|
-| Identifying users and managing accounts | Identifier, email address, nickname, profile picture |
+| Identifying users and managing accounts | Identifier, email address, nickname, profile photo |
 | Generating character responses and providing chat history | Messages and AI responses, character settings |
 | Confirming eligibility for adult mode | Gender, date of birth |
 | Analyzing response quality and improving prompts and character settings | Messages and AI responses, record of actions |
@@ -48,8 +48,8 @@ The Company does not collect payment information.
 | Characters created by members | Until the character or the account is deleted<br>Still used afterwards in chat rooms other users have already started |
 | Record of actions and record of AI calls | 1 year from the day of collection or until the account is deleted, whichever comes first |
 | Guest information | 1 year from the day of last use<br>When a guest logs in, that guest's record of consent to the terms is moved to the member account and the guest identifier is deleted |
-| Login session | Until it expires or the user logs out |
-| Previous profile picture | Until it is replaced with a new picture |
+| Login session | Until it expires or the user signs out |
+| Previous profile photo | Until it is replaced with a new photo |
 | Records that the law requires to be kept | The period set by that law |
 
 1. When a user deletes a chat room, that conversation is no longer shown on screen. The conversation is kept until the account is deleted, and a user who wants it deleted earlier may make a request under section 8.
@@ -73,7 +73,7 @@ To operate the Service, the Company entrusts the processing of personal data to 
 | Supabase | Database operation | Account information, conversations, characters |
 | Railway | Server operation | All information processed during use of the Service |
 | Vercel | Serving the website | Access records |
-| Cloudflare | Image storage and delivery | Profile pictures, character images |
+| Cloudflare | Image storage and delivery | Profile photos, character images |
 | PostHog | Usage analysis and storage of the record of AI calls | Account identifier, record of actions, messages and AI responses |
 | OpenRouter and the AI model providers connected through it | Generating character responses | Messages, character settings |
 
@@ -96,7 +96,7 @@ The companies in section 6 process information on servers outside the country wh
 ### 8 Users' rights and how to exercise them
 
 1. Users may request access to, a copy of, correction of, deletion of, and suspension of processing of their personal data.
-2. The nickname and profile picture can be edited directly in the Service, and the account can be deleted with the account deletion function in the Service.
+2. The nickname and profile photo can be edited directly in the Service, and the account can be deleted with the account deletion function in the Service.
 3. Other requests are sent to dopia.help@gmail.com. The Company handles the request after confirming that the person making it is the user, and informs them of the result.
 4. Gender and date of birth are the basis for adult verification and cannot be changed once submitted.
 
@@ -104,7 +104,7 @@ The companies in section 6 process information on servers outside the country wh
 
 | Type | Use | Refusal |
 |---|---|---|
-| Essential cookies | Distinguishing guests, staying logged in, carrying out login<br>Record of consent so that the consent screen is not shown again after logout | The Service cannot be used if refused |
+| Essential cookies | Distinguishing guests, staying logged in, carrying out login<br>Record of consent so that the consent screen is not shown again after signing out | The Service cannot be used if refused |
 | Analytics tools | Understanding usage flows and errors | Can be refused in browser settings |
 | Advertising performance measurement tools | Measuring whether a visit came from an advertisement and whether the visitor signed up | Can be refused in browser settings |
 

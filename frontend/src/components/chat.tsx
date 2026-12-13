@@ -77,7 +77,11 @@ function UserNameModal({
   const ids = { room_id: roomId, character_id: characterId };
   // The dialog opens in the modal's layout effect and takes the focus to its close button.
   useEffect(() => input.current?.focus(), []);
+  // Once per showing; React's dev double mount must not count it twice.
+  const viewed = useRef(false);
   useEffect(() => {
+    if (viewed.current) return;
+    viewed.current = true;
     track("user_name_modal_viewed", "chat_room", {
       room_id: roomId,
       character_id: characterId,

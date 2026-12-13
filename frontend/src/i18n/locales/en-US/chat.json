@@ -27,7 +27,7 @@
   "more": "{name} chat settings",
   "menu_delete": "Delete",
   "collection": "Image collection",
-  "collection_count": "{collected} of {total} collected",
+  "collection_count": "{collected}/{total}",
   "collection_view": "View image",
   "collection_locked": "Not collected yet",
   "report": {

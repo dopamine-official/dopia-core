@@ -27,7 +27,7 @@
   "more": "{name} 대화 설정",
   "menu_delete": "삭제",
   "collection": "이미지 도감",
-  "collection_count": "{total}장 중 {collected}장 수집",
+  "collection_count": "{collected}/{total}",
   "collection_view": "이미지 크게 보기",
   "collection_locked": "수집하지 않은 이미지",
   "report": {

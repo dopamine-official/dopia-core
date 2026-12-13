@@ -53,7 +53,7 @@ test("My Page view, and the shared parts record page me", async ({
   await sent(analytics, "footer_link_clicked", { page: "me" });
   await page.keyboard.press("Escape");
   // The logo: in the sidebar on a wide screen, in the header on a narrow one.
-  await page.getByRole("link", { name: "캐릭터챗", exact: true }).click();
+  await page.getByRole("link", { name: "dopia", exact: true }).click();
   await expect(page).toHaveURL("/");
   await sent(analytics, "logo_clicked", { page: "me" });
   await settle(page);

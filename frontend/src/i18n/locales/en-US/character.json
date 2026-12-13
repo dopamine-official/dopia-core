@@ -10,9 +10,8 @@
     "terms_of_service": "Terms of service",
     "privacy_policy": "Privacy policy",
     "youth_protection_policy": "Youth protection policy",
-    "character_creation_policy": "Character creation policy",
+    "character_creation_policy": "Content policy",
     "contact": "Contact us",
-    "policy_placeholder": "[Policy content]",
     "policy_close": "Close policy"
   },
   "adult": "Adult character",

@@ -255,3 +255,38 @@ test("an underage submission is refused and SAFE stays on", async ({
     page.getByText("성인 인증 조건을 충족하지 않아 SAFE를 끌 수 없어요."),
   ).toBeVisible();
 });
+
+test("each footer policy button shows its document", async ({ page }) => {
+  await page.goto("/");
+  for (const [name, text] of [
+    ["이용약관", "제1조 목적과 정의"],
+    ["개인정보처리방침", "1 수집 항목"],
+    ["청소년 보호정책", "5 청소년 보호책임자"],
+    ["콘텐츠 정책", "2 금지 콘텐츠"],
+  ]) {
+    await page.getByRole("button", { name, exact: true }).click();
+    const dialog = page.getByRole("dialog", { name });
+    await expect(dialog.getByRole("heading", { name: text })).toBeVisible();
+    await dialog.getByRole("button", { name: "정책 닫기" }).click();
+  }
+  // A translated document replaces the Korean source.
+  await page
+    .getByRole("combobox", { name: "언어", exact: true })
+    .selectOption("zh-TW");
+  await page.getByRole("button", { name: "內容政策", exact: true }).click();
+  await expect(
+    page.getByRole("dialog").getByRole("heading", { name: "2 禁止內容" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page
+    .getByRole("combobox", { name: "語言", exact: true })
+    .selectOption("en-US");
+  await page
+    .getByRole("button", { name: "Content policy", exact: true })
+    .click();
+  await expect(
+    page
+      .getByRole("dialog")
+      .getByRole("heading", { name: "2 Prohibited content" }),
+  ).toBeVisible();
+});

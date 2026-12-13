@@ -44,7 +44,8 @@ export function LegalDocument({
   }, [doc, locale, key]);
   if (loaded?.key !== key) return null;
   if (loaded.source === null) return <>{fallback}</>;
-  const source = loaded.source;
+  // The head of the file carries the version (tests/unit/legal-version.test.ts); it is not shown.
+  const source = loaded.source.replace(/^---\n[\s\S]*?\n---\n/, "");
   return <div className="legal_document">{blocks(source)}</div>;
 }
 

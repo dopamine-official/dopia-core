@@ -142,9 +142,13 @@ test("a member makes a character, adds images, submits, chats with it and delete
   // Picked pictures are dragged in together: the two are one bundle.
   await gallery.nth(0).getByRole("checkbox").check();
   // Once one is picked, a click on a picture picks it instead of enlarging it.
-  await expect(page.locator(".ce_pick_hint")).toHaveText(
+  await expect(page.locator(".ce_pick_hint")).toContainText(
     "이제 사진을 눌러도 선택됩니다.",
   );
+  // The selection is cleared at once, and a click enlarges again.
+  await page.getByRole("button", { name: "선택 해제", exact: true }).click();
+  await expect(gallery.nth(0).getByRole("checkbox")).not.toBeChecked();
+  await gallery.nth(0).getByRole("checkbox").check();
   await gallery.nth(1).locator(".ce_thumb").click();
   await expect(gallery.nth(1).getByRole("checkbox")).toBeChecked();
   await drag(gallery.nth(0).locator(".ce_thumb"), bundles.nth(0), isMobile);

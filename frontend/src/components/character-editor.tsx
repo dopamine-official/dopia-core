@@ -1636,9 +1636,18 @@ function Form({ initial }: { initial: CharacterDetail | null }) {
                   ))}
                 </div>
                 {!!picked.length && (
-                  <p className="ce_pick_hint" role="status">
-                    {t("character.create.media.pick_hint")}
-                  </p>
+                  <div className="ce_pick_hint">
+                    <span role="status">
+                      {t("character.create.media.pick_hint")}
+                    </span>
+                    <button
+                      type="button"
+                      className="button"
+                      onClick={() => setPicked([])}
+                    >
+                      {t("character.create.media.pick_clear")}
+                    </button>
+                  </div>
                 )}
               </div>
             </div>

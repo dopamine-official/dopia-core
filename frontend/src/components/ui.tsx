@@ -843,14 +843,16 @@ export function Loading({ cards = false }: { cards?: boolean }) {
     </div>
   );
 }
-const policies = [
-  "terms_of_service",
-  "privacy_policy",
-  "youth_protection_policy",
-  "character_creation_policy",
-] as const;
+// Footer button key → legal document file. The last key predates the document's name.
+const policyDocs = {
+  terms_of_service: "terms",
+  privacy_policy: "privacy",
+  youth_protection_policy: "youth",
+  character_creation_policy: "content",
+} as const;
+const policies = Object.keys(policyDocs) as (keyof typeof policyDocs)[];
 export function Footer() {
-  const { t } = useSession();
+  const { t, locale } = useSession();
   const send = useTrack();
   const [policy, setPolicy] = useState<(typeof policies)[number] | null>(null);
   return (
@@ -887,7 +889,11 @@ export function Footer() {
           }}
         >
           <div className="policy_body">
-            {t("character.footer.policy_placeholder")}
+            <LegalDocument
+              doc={policyDocs[policy]}
+              locale={locale}
+              fallback={<p>{t("account.consent.body_placeholder")}</p>}
+            />
           </div>
         </Modal>
       )}

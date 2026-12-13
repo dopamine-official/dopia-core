@@ -27,7 +27,7 @@
   "more": "{name} 對話設定",
   "menu_delete": "刪除",
   "collection": "圖鑑",
-  "collection_count": "已收集 {collected} / {total} 張",
+  "collection_count": "{collected}/{total}",
   "collection_view": "放大圖片",
   "collection_locked": "尚未收集的圖片",
   "report": {

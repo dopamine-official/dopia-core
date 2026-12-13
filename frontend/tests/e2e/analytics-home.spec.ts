@@ -692,7 +692,7 @@ test("the chat room's sidebar opens on the image collection", async ({
   const tabs = sidebar.getByRole("tab");
   await expect(tabs).toHaveText(["이미지 도감", "채팅방 목록"]);
   await expect(tabs.first()).toHaveAttribute("aria-selected", "true");
-  await expect(sidebar.getByText("2장 중 1장 수집")).toBeVisible();
+  await expect(sidebar.getByText("1/2", { exact: true })).toBeVisible();
   await expect(sidebar.locator(".collection_grid li")).toHaveCount(2);
   await expect(
     sidebar.getByRole("img", { name: "수집하지 않은 이미지" }),

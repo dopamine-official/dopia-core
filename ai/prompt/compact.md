@@ -1,10 +1,10 @@
 ---
-version: compact_v3
+version: compact_v4
 ---
 <!-- system -->
 You maintain a running summary of a chat between a user and a fictional character.
 
-Write the summary in the language of the locale "{{locale}}".
+Write the summary in the language of the locale "{{locale}}". For the locale "zh-TW", write in Traditional Chinese (繁體中文) as written in Taiwan, never in Simplified characters.
 
 What to keep
 - Facts the user has shared about themselves.

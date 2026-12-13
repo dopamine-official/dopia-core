@@ -25,6 +25,7 @@ import java.util.UUID
 
 data class OpenRequest(
     val characterId: String?,
+    val newRoom: Boolean? = null,
 )
 
 data class SendRequest(
@@ -63,7 +64,7 @@ class ChatController(
         identity: Identity,
         locale: RequestLocale,
         @RequestBody body: OpenRequest,
-    ): OpenResponse = chat.open(identity, locale, uuid(body.characterId, "character_id"))
+    ): OpenResponse = chat.open(identity, locale, uuid(body.characterId, "character_id"), body.newRoom == true)
 
     @GetMapping("/recent")
     fun recent(

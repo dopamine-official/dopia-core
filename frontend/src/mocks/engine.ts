@@ -585,7 +585,7 @@ export function chatter(state: State) {
   if (user.is_guest) throw new ApiError("member_required", 403);
   return user;
 }
-export function openRoom(state: State, characterId: string) {
+export function openRoom(state: State, characterId: string, newRoom = false) {
   const user = chatter(state);
   const character = lookup(state, characterId);
   if (!character) throw new ApiError("character_not_found", 404);
@@ -606,7 +606,8 @@ export function openRoom(state: State, characterId: string) {
         room.character_id === characterId,
     )
     .sort((a, b) => b.updated_at.localeCompare(a.updated_at))[0];
-  if (existing) return { room_id: existing.room_id, created: false };
+  if (existing && !newRoom)
+    return { room_id: existing.room_id, created: false };
   // The character is there; adult mode is what is missing (CHAT 4-1-1).
   if (character.is_adult && !user.adult_mode)
     throw new ApiError("adult_mode_required", 403);

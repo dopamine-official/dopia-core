@@ -320,11 +320,11 @@ test("header, footer, profile menu and 404", async ({ page, analytics }) => {
   // Only the two closes without choosing an item.
   expect(count(analytics, "profile_menu_closed")).toBe(2);
 
-  await page.getByRole("link", { name: "캐릭터챗", exact: true }).click();
+  await page.getByRole("link", { name: "Dopia", exact: true }).click();
   await sent(analytics, "logo_clicked", { page: "me" });
 
   await page.goto("/no-such-page");
-  await page.getByRole("link", { name: "캐릭터챗", exact: true }).click();
+  await page.getByRole("link", { name: "Dopia", exact: true }).click();
   await sent(analytics, "logo_clicked", { page: "not_found" });
 });
 

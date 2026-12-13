@@ -114,7 +114,7 @@ test("a guest is asked to log in for chat; a member chats, edits the profile and
     await page
       .getByRole("button", { name: "대화 목록 열기 또는 닫기", exact: true })
       .click();
-  await page.getByRole("link", { name: "캐릭터챗", exact: true }).click();
+  await page.getByRole("link", { name: "Dopia", exact: true }).click();
   await expect(page).toHaveURL("/");
   await page.waitForTimeout(1_000);
   await expect(page).toHaveURL("/");

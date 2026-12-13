@@ -97,6 +97,7 @@
       "all": "전체({count}/100)",
       "delete_selected": "선택 삭제",
       "delete_selected_count": "선택 삭제 ({count})",
+      "pick_hint": "이제 사진을 눌러도 선택됩니다.",
       "add": "+ 이미지 추가",
       "drop_title": "끌어서 이미지 추가",
       "uploading": "올리는 중… {done}/{total}",

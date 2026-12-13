@@ -97,6 +97,7 @@
       "all": "全部（{count}/100）",
       "delete_selected": "刪除所選",
       "delete_selected_count": "刪除所選（{count}）",
+      "pick_hint": "現在點擊圖片也能選取。",
       "add": "+ 新增圖片",
       "drop_title": "拖曳以新增圖片",
       "uploading": "上傳中… {done}/{total}",

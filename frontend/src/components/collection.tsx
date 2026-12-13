@@ -29,7 +29,7 @@ export function Collection({
     staleTime: 0,
   });
   if (result.data) {
-    const { images, removed_images } = result.data;
+    const { images } = result.data;
     return (
       <>
         <p className="collection_count">
@@ -39,8 +39,7 @@ export function Collection({
           })}
         </p>
         <ul className="collection_grid">
-          {/* Pictures since taken off the character come last and are not counted. */}
-          {[...images, ...removed_images].map((image, index) => (
+          {images.map((image, index) => (
             <li key={index}>
               {image.image_url ? (
                 <button

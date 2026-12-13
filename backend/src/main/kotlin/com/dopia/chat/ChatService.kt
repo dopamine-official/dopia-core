@@ -41,10 +41,9 @@ data class CollectionImage(
     val imageUrl: String?,
 )
 
+/** Only the pictures the character has now: one taken off it has lost its file. */
 data class CollectionView(
     val images: List<CollectionImage>,
-    /** Collected, then taken off the character. */
-    val removedImages: List<CollectionImage>,
 )
 
 data class OpenResponse(
@@ -305,10 +304,7 @@ class ChatService(
                     .images
                     .map { it.imageUrl }
             val collected = repository.collectedImages(identity.accountId, room.characterId)
-            CollectionView(
-                current.map { CollectionImage(it.takeIf(collected::contains)) },
-                (collected - current.toSet()).map(::CollectionImage),
-            )
+            CollectionView(current.map { CollectionImage(it.takeIf(collected::contains)) })
         }!!
 
     /** 4-2-10: the room generates with this model from its next reply. */

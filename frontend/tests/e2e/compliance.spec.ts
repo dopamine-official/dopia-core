@@ -269,4 +269,12 @@ test("each footer policy button shows its document", async ({ page }) => {
     await expect(dialog.getByRole("heading", { name: text })).toBeVisible();
     await dialog.getByRole("button", { name: "정책 닫기" }).click();
   }
+  // A translated document replaces the Korean source.
+  await page
+    .getByRole("combobox", { name: "언어", exact: true })
+    .selectOption("zh-TW");
+  await page.getByRole("button", { name: "內容政策", exact: true }).click();
+  await expect(
+    page.getByRole("dialog").getByRole("heading", { name: "2 禁止內容" }),
+  ).toBeVisible();
 });

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { consentItems } from "@/mocks/consents";
 
-// A legal document shown in the consent modal states its version on the line `버전 <x>`.
+// A legal document states its version at the head of its file, as `version: "<x>"`.
 // The consent version the server asks for must be the same, or a changed document would not
 // ask anyone to agree again.
 const root = join(__dirname, "../..");
@@ -16,7 +16,7 @@ const regions: string[] = JSON.parse(
 ).regions;
 
 function documentVersion(path: string) {
-  return /^버전 (.+)$/m.exec(readFileSync(path, "utf8"))?.[1]?.trim();
+  return /^version: "(.+)"$/m.exec(readFileSync(path, "utf8"))?.[1]?.trim();
 }
 
 describe("legal document versions", () => {

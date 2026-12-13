@@ -26,6 +26,10 @@
   "message_conflict": "This request differs from the existing message. Check the restored text and send it again.",
   "more": "{name} chat settings",
   "menu_delete": "Delete",
+  "collection": "Image collection",
+  "collection_count": "{collected} of {total} collected",
+  "collection_view": "View image",
+  "collection_locked": "Not collected yet",
   "report": {
     "open": "Report",
     "title": "Report character",

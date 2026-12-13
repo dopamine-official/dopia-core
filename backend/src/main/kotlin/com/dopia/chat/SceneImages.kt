@@ -61,6 +61,19 @@ object SceneImages {
         return stored.ifEmpty { output }
     }
 
+    /** The addresses a saved reply shows, for the member's collection. */
+    fun addresses(
+        stored: String,
+        images: List<ChatImage>,
+    ): List<String> {
+        val urls = images.map { it.imageUrl }.toSet()
+        return tag
+            .findAll(stored)
+            .map { it.groupValues[1] }
+            .filter { it in urls }
+            .toList()
+    }
+
     /** What the AI reads back: names again. A picture the character no longer has is left out. */
     fun toAi(
         content: String,

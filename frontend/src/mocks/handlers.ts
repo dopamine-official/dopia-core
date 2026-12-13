@@ -345,6 +345,16 @@ export const handlers = [
       ),
     ),
   ),
+  http.get(
+    "/api/v1/chats/:room_id/collection",
+    guarded(async (req, params) =>
+      json(
+        await run(req, (state) =>
+          engine.collection(state, String(params.room_id)),
+        ),
+      ),
+    ),
+  ),
   http.post(
     "/api/v1/characters/:character_id/reports",
     guarded(async (req, params) =>

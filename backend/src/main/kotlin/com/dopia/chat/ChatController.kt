@@ -84,6 +84,17 @@ class ChatController(
             .cacheControl(CacheControl.noStore().cachePrivate())
             .body(chat.view(identity, locale, uuid(roomId, "room_id")))
 
+    @GetMapping("/{room_id}/collection")
+    fun collection(
+        identity: Identity,
+        locale: RequestLocale,
+        @PathVariable("room_id") roomId: String,
+    ): ResponseEntity<CollectionView> =
+        ResponseEntity
+            .ok()
+            .cacheControl(CacheControl.noStore().cachePrivate())
+            .body(chat.collection(identity, locale, uuid(roomId, "room_id")))
+
     /** No name in the body: the room takes the account's nickname (4-2-9). */
     @PutMapping("/{room_id}/user-name")
     fun userName(

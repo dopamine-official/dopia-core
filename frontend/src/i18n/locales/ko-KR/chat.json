@@ -26,6 +26,10 @@
   "message_conflict": "전송 정보가 기존 메시지와 달라요. 복구된 내용을 확인하고 다시 보내 주세요.",
   "more": "{name} 대화 설정",
   "menu_delete": "삭제",
+  "collection": "이미지 도감",
+  "collection_count": "{total}장 중 {collected}장 수집",
+  "collection_view": "이미지 크게 보기",
+  "collection_locked": "수집하지 않은 이미지",
   "report": {
     "open": "신고",
     "title": "캐릭터 신고",

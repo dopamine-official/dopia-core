@@ -26,6 +26,10 @@
   "message_conflict": "傳送資料與既有訊息不同，請確認已還原的內容後重新傳送。",
   "more": "{name} 對話設定",
   "menu_delete": "刪除",
+  "collection": "圖鑑",
+  "collection_count": "已收集 {collected} / {total} 張",
+  "collection_view": "放大圖片",
+  "collection_locked": "尚未收集的圖片",
   "report": {
     "open": "檢舉",
     "title": "檢舉角色",

@@ -3097,10 +3097,10 @@ body:has(.ce_app) .toast.visible {
   border-bottom-color: currentColor;
 }
 .collection_count {
-  font-size: 18px;
-  font-weight: 600;
+  font-size: 28px;
+  font-weight: 700;
+  color: #fff;
   text-align: right;
-  color: #868b87;
   padding: 0 4px;
   margin-bottom: 12px;
 }

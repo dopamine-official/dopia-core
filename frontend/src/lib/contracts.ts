@@ -100,7 +100,6 @@ export type Room = z.infer<typeof roomSchema>;
 // A slot with no address is a picture not collected yet (CHAT 4-2-12).
 export const collectionSchema = z.object({
   images: z.array(z.object({ image_url: z.string().nullable() })),
-  removed_images: z.array(z.object({ image_url: z.string() })).default([]),
 });
 const adminModelSchema = z.object({
   id: z.string(),

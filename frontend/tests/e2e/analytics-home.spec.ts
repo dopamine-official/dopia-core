@@ -685,7 +685,6 @@ test("the chat room's sidebar opens on the image collection", async ({
       path: `/api/v1/chats/${room}/collection`,
       merge: {
         images: [{ image_url: shown }, { image_url: null }],
-        removed_images: [{ image_url: shown }],
       },
     },
   ]);
@@ -693,9 +692,8 @@ test("the chat room's sidebar opens on the image collection", async ({
   const tabs = sidebar.getByRole("tab");
   await expect(tabs).toHaveText(["이미지 도감", "채팅방 목록"]);
   await expect(tabs.first()).toHaveAttribute("aria-selected", "true");
-  // The removed picture is shown last and not counted.
   await expect(sidebar.getByText("2장 중 1장 수집")).toBeVisible();
-  await expect(sidebar.locator(".collection_grid li")).toHaveCount(3);
+  await expect(sidebar.locator(".collection_grid li")).toHaveCount(2);
   await expect(
     sidebar.getByRole("img", { name: "수집하지 않은 이미지" }),
   ).toHaveCount(1);

@@ -748,8 +748,8 @@ export function roomView(state: State, roomId: string, locale: Locale) {
       })),
   };
 }
-// shortcut: reads the member's rooms (deleted ones too) instead of keeping a record, and
-// lists no removed pictures; add stored state if the preview must outlive edited images.
+// shortcut: reads the member's rooms (deleted ones too) instead of keeping a record; add
+// stored state if the preview must keep what a regenerated reply showed.
 export function collection(state: State, roomId: string) {
   const room = ownedRoom(state, roomId);
   const images = lookup(state, room.character_id)!.images ?? [];
@@ -771,7 +771,6 @@ export function collection(state: State, roomId: string) {
           ? image_url
           : null,
     })),
-    removed_images: [],
   };
 }
 export function recent(state: State, locale: Locale) {

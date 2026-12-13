@@ -4,7 +4,7 @@ import { AdultVerificationHost, ConsentHost, LoginHost } from "@/components/ui";
 import { defaultLocale } from "@/i18n";
 import "./globals.css";
 export const metadata: Metadata = {
-  title: "Dopia",
+  title: "dopia",
   description: "A local character chat preview.",
   robots: { index: false, follow: false },
 };

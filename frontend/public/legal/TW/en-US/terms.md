@@ -4,7 +4,7 @@ version: "0.2"
 
 ### Article 1 Purpose and definitions
 
-1. These Terms set out the conditions for using Dopia (the "Service"), an AI character chat service provided by dopamine (the "Company"), and the rights and duties of the Company and its users.
+1. These Terms set out the conditions for using dopia (the "Service"), an AI character chat service provided by dopamine (the "Company"), and the rights and duties of the Company and its users.
 2. The terms used in these Terms have the following meanings.
 
 | Term | Meaning |
@@ -147,7 +147,7 @@ The following provisions also apply to users who use the Service in Taiwan. Wher
 
 Added to Article 1, paragraph 1 of the common text.
 
-1. The name of the Service provided in Taiwan is Dopia.
+1. The name of the Service provided in Taiwan is dopia.
 
 #### Article 2 Age of use and adult mode
 

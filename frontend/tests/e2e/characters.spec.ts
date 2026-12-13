@@ -368,7 +368,7 @@ test("a public character is edited through a revision", async ({ page }) => {
     },
   ]);
   // Inside the app: a page load would put the first stubs back.
-  await page.getByRole("link", { name: "Dopia", exact: true }).click();
+  await page.getByRole("link", { name: "dopia", exact: true }).click();
   await page.getByRole("button", { name: "내 프로필", exact: true }).click();
   await page.getByRole("link", { name: "내 캐릭터 목록", exact: true }).click();
   const item = page.locator(".mine_item");
@@ -469,7 +469,7 @@ test("the situation images of a public character are changed through a revision"
       },
     },
   ]);
-  await page.getByRole("link", { name: "Dopia", exact: true }).click();
+  await page.getByRole("link", { name: "dopia", exact: true }).click();
   await page.getByRole("button", { name: "내 프로필", exact: true }).click();
   await page.getByRole("link", { name: "내 캐릭터 목록", exact: true }).click();
   const item = page.locator(".mine_item");

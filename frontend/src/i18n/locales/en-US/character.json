@@ -97,6 +97,8 @@
       "all": "All ({count}/100)",
       "delete_selected": "Delete selected",
       "delete_selected_count": "Delete selected ({count})",
+      "pick_hint": "Now you can click pictures to select them.",
+      "pick_clear": "Clear selection",
       "add": "+ Add images",
       "drop_title": "Drag to add images",
       "uploading": "Uploading… {done}/{total}",

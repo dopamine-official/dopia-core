@@ -3060,3 +3060,20 @@ body:has(.ce_app) .toast.visible {
 .admin_models input:disabled {
   opacity: 0.5;
 }
+/* Stays at the bottom of the gallery, which scrolls: seen however many pictures there are. */
+.ce_pick_hint {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--ce-accent-soft);
+  color: var(--green);
+  font-size: 16px;
+  font-weight: 700;
+}

@@ -950,13 +950,25 @@ function Form({ initial }: { initial: CharacterDetail | null }) {
       : "";
   };
   const badBundles = bundles.filter((bundle) => !!nameProblem(bundle));
+  const togglePicked = (id: string) =>
+    setPicked((now) =>
+      now.includes(id) ? now.filter((item) => item !== id) : [...now, id],
+    );
   /** A picture: a click shows it large, a drag takes it to a bundle or back to the gallery. */
-  const thumb = (image: CharacterImage) => (
+  // In the gallery, once a picture is picked, a click on a picture picks it instead of
+  // enlarging it: the checkbox is small, and several are picked in a row.
+  const thumb = (image: CharacterImage, picks = false) => (
     <button
       type="button"
       className="ce_thumb"
-      aria-label={t("character.create.media.zoom")}
-      onClick={() => setZoom(image.image_url)}
+      aria-label={t(
+        `character.create.media.${picks && picked.length ? "select" : "zoom"}`,
+      )}
+      onClick={() =>
+        picks && picked.length
+          ? togglePicked(image.id)
+          : setZoom(image.image_url)
+      }
       draggable
       onDragStart={(event) => {
         event.dataTransfer.effectAllowed = "move";
@@ -1609,15 +1621,9 @@ function Form({ initial }: { initial: CharacterDetail | null }) {
                         className="ce_pick"
                         aria-label={t("character.create.media.select")}
                         checked={picked.includes(image.id)}
-                        onChange={(event) =>
-                          setPicked((now) =>
-                            event.target.checked
-                              ? [...now, image.id]
-                              : now.filter((id) => id !== image.id),
-                          )
-                        }
+                        onChange={() => togglePicked(image.id)}
                       />
-                      {thumb(image)}
+                      {thumb(image, true)}
                       <button
                         type="button"
                         className="ce_del"
@@ -1629,6 +1635,20 @@ function Form({ initial }: { initial: CharacterDetail | null }) {
                     </div>
                   ))}
                 </div>
+                {!!picked.length && (
+                  <div className="ce_pick_hint">
+                    <span role="status">
+                      {t("character.create.media.pick_hint")}
+                    </span>
+                    <button
+                      type="button"
+                      className="button"
+                      onClick={() => setPicked([])}
+                    >
+                      {t("character.create.media.pick_clear")}
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           </section>

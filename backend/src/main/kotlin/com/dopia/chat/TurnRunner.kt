@@ -174,7 +174,13 @@ class TurnRunner(
                 )
             val output = SceneImages.toStored(result.output, character.images, started.userMessageId.toString())
             val assistantId =
-                chat.complete(started, output, result.meta, AiInputShape(material.history.size, material.summary.isNotEmpty()))
+                chat.complete(
+                    started,
+                    output,
+                    result.meta,
+                    AiInputShape(material.history.size, material.summary.isNotEmpty()),
+                    SceneImages.addresses(output, character.images),
+                )
             if (assistantId != null) {
                 stream.send("completed", CompletedEvent(assistantId, output))
             } else {

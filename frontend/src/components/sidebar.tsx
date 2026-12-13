@@ -8,8 +8,9 @@ import {
 import { useSession } from "./providers";
 import { useTrack } from "./page";
 import Link from "next/link";
-import { Icon, Modal, useSidebarShortcut } from "./ui";
+import { Icon, Loading, Modal, useSidebarShortcut } from "./ui";
 import { DeleteChatModal, RecentChats, type RecentChat } from "./recent-chats";
+import { Collection } from "./collection";
 
 // The recent chats sidebar, the same on every screen. On a wide screen it is a column beside
 // the content and the choice to fold it is kept across screens and visits; on a narrow one it
@@ -84,6 +85,7 @@ export function Sidebar({
   onNavigate,
   onDeleted,
   drawerTitle,
+  collection,
 }: {
   state: SidebarState;
   /** The room on screen: shown in the list but not a link. */
@@ -93,10 +95,33 @@ export function Sidebar({
   onDeleted?: (chat: RecentChat) => void | Promise<void>;
   /** Shown in place of the drawer's title, for a screen whose header has no logo. */
   drawerTitle?: ReactNode;
+  /**
+   * The chat room only: whether its character has pictures to collect, "loading" until the
+   * room is read. With pictures the sidebar has two tabs and opens on the collection.
+   */
+  collection?: "loading" | "show" | "none";
 }) {
   const { t } = useSession();
   const send = useTrack();
   const [deleteTarget, setDeleteTarget] = useState<RecentChat | null>(null);
+  // Not kept: every room opens on the collection (the chat room keys this by room).
+  const [tab, setTab] = useState<"collection" | "list">("collection");
+  const tabs = collection === "show" && (
+    <div className="sidebar_tabs" role="tablist">
+      {(["collection", "list"] as const).map((name) => (
+        <button
+          key={name}
+          type="button"
+          role="tab"
+          aria-selected={tab === name}
+          onClick={() => setTab(name)}
+        >
+          {t(name === "collection" ? "chat.collection" : "common.recent")}
+        </button>
+      ))}
+    </div>
+  );
+  const collecting = collection === "show" && tab === "collection";
   return (
     <>
       <aside className="home_sidebar" aria-label={t("common.recent")}>
@@ -115,13 +140,23 @@ export function Sidebar({
             <Icon name="menu" />
           </button>
         </div>
-        <h2>{t("common.recent")}</h2>
-        <RecentChats
-          currentId={currentId}
-          onNavigate={onNavigate}
-          onDelete={setDeleteTarget}
-          watching={state.open && !state.drawerOpen}
-        />
+        {/* Until the room is read it is not known whether tabs or the heading belong here. */}
+        {collection !== "loading" && (tabs || <h2>{t("common.recent")}</h2>)}
+        {collection === "loading" ? (
+          <Loading />
+        ) : collecting ? (
+          <Collection
+            roomId={currentId!}
+            visible={state.open && !state.drawerOpen}
+          />
+        ) : (
+          <RecentChats
+            currentId={currentId}
+            onNavigate={onNavigate}
+            onDelete={setDeleteTarget}
+            watching={state.open && !state.drawerOpen}
+          />
+        )}
       </aside>
       {state.drawerOpen && (
         <Modal
@@ -130,17 +165,24 @@ export function Sidebar({
           titleContent={drawerTitle}
           onClose={() => state.toggle(false)}
         >
-          <RecentChats
-            currentId={currentId}
-            onNavigate={() => {
-              onNavigate?.();
-              state.closeDrawer();
-            }}
-            onDelete={(chat) => {
-              state.closeDrawer();
-              setDeleteTarget(chat);
-            }}
-          />
+          {tabs}
+          {collection === "loading" ? (
+            <Loading />
+          ) : collecting ? (
+            <Collection roomId={currentId!} visible />
+          ) : (
+            <RecentChats
+              currentId={currentId}
+              onNavigate={() => {
+                onNavigate?.();
+                state.closeDrawer();
+              }}
+              onDelete={(chat) => {
+                state.closeDrawer();
+                setDeleteTarget(chat);
+              }}
+            />
+          )}
         </Modal>
       )}
       {deleteTarget && (

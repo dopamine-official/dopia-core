@@ -365,6 +365,31 @@ class ChatFlowTest(
             assertTrue(reply.startsWith("{{img::/files/a.webp}}\n"), reply)
             val listed = browser.json("GET", "/chats/recent").get("chats").first { it.get("room_id").asString() == room }
             assertEquals(false, listed.get("character").has("images"))
+
+            // The picture the reply showed is collected; the other is a slot with no address.
+            fun slots(
+                path: String,
+                from: Browser = browser,
+            ) = from.json("GET", path).let { view ->
+                listOf("images", "removed_images").map { field ->
+                    view.get(field).toList().map { it.get("image_url").takeUnless { url -> url.isNull }?.asString() }
+                }
+            }
+            assertEquals(listOf(listOf("/files/a.webp", null), emptyList()), slots("/chats/$room/collection"))
+            // Another member has collected nothing, and cannot read this room's.
+            val other = Browser()
+            other.login()
+            assertEquals(404, other.call("GET", "/chats/$room/collection").statusCode())
+            val theirs = other.json("POST", "/chats/open", """{"character_id":"$winter"}""").get("room_id").asString()
+            assertEquals(listOf(listOf(null, null), emptyList()), slots("/chats/$theirs/collection", other))
+            // Deleting the room keeps the collection for the next room with this character.
+            assertEquals(204, browser.call("DELETE", "/chats/$room").statusCode())
+            assertEquals(404, browser.call("GET", "/chats/$room/collection").statusCode())
+            val next = browser.json("POST", "/chats/open", """{"character_id":"$winter"}""").get("room_id").asString()
+            assertEquals(listOf(listOf("/files/a.webp", null), emptyList()), slots("/chats/$next/collection"))
+            // A collected picture taken off the character is listed apart from the slots.
+            jdbc.sql("DELETE FROM character_images WHERE character_id = :id AND image_url = '/files/a.webp'").param("id", winterId).update()
+            assertEquals(listOf(listOf(null), listOf("/files/a.webp")), slots("/chats/$next/collection"))
         } finally {
             jdbc.sql("DELETE FROM character_images WHERE character_id = :id").param("id", winterId).update()
         }

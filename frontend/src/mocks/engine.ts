@@ -748,6 +748,32 @@ export function roomView(state: State, roomId: string, locale: Locale) {
       })),
   };
 }
+// shortcut: reads the member's rooms (deleted ones too) instead of keeping a record, and
+// lists no removed pictures; add stored state if the preview must outlive edited images.
+export function collection(state: State, roomId: string) {
+  const room = ownedRoom(state, roomId);
+  const images = lookup(state, room.character_id)!.images ?? [];
+  const said = state.rooms
+    .filter(
+      (value) =>
+        value.owner_id === room.owner_id &&
+        value.character_id === room.character_id,
+    )
+    .flatMap((value) => value.messages)
+    .filter((message) => message.role === "assistant")
+    .map((message) => message.content)
+    .join("\n");
+  return {
+    images: images.map(({ name, image_url }) => ({
+      image_url:
+        said.includes(`{{img::${name}}}`) ||
+        said.includes(`{{img::${image_url}}}`)
+          ? image_url
+          : null,
+    })),
+    removed_images: [],
+  };
+}
 export function recent(state: State, locale: Locale) {
   const user = account(state);
   return {

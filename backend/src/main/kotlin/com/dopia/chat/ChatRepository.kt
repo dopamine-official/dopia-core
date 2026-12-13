@@ -352,6 +352,37 @@ class ChatRepository(
             .param("worker", workerId)
             .update() == 1
 
+    /** Adds what a reply showed to the member's collection; a picture already there stays. */
+    fun collectImages(
+        accountId: UUID,
+        characterId: UUID,
+        urls: List<String>,
+    ) {
+        if (urls.isEmpty()) return
+        jdbc
+            .sql(
+                "INSERT INTO chat_collected_images (account_id, character_id, image_url) " +
+                    "SELECT :account, :character, unnest(:urls) ON CONFLICT DO NOTHING",
+            ).param("account", accountId)
+            .param("character", characterId)
+            .param("urls", urls.toTypedArray())
+            .update()
+    }
+
+    /** In the order they were collected. */
+    fun collectedImages(
+        accountId: UUID,
+        characterId: UUID,
+    ): List<String> =
+        jdbc
+            .sql(
+                "SELECT image_url FROM chat_collected_images WHERE account_id = :account AND character_id = :character " +
+                    "ORDER BY created_at, image_url",
+            ).param("account", accountId)
+            .param("character", characterId)
+            .query { rs, _ -> rs.getString("image_url")!! }
+            .list()
+
     /** Keeps the turn's reply in chat_replaced_replies, then puts [content] in its place. */
     fun replaceReply(
         turnId: UUID,

@@ -288,6 +288,8 @@ function ChatRoom({ roomId }: { roomId: string }) {
       setError(message);
     }
     void query.invalidateQueries({ queryKey: ["recent"] });
+    // A reply may have shown a new picture: read while in sight, else when next shown.
+    void query.invalidateQueries({ queryKey: ["collection"] });
   }
   useEffect(() => {
     disposed.current = false;
@@ -563,6 +565,7 @@ function ChatRoom({ roomId }: { roomId: string }) {
     setPartial("");
     setError(failure);
     void query.invalidateQueries({ queryKey: ["recent"] });
+    void query.invalidateQueries({ queryKey: ["collection"] });
     void query.invalidateQueries({ queryKey: ["credits"] });
   }
   /** Marks a reply good or bad; the same mark again takes it back. */
@@ -719,8 +722,16 @@ function ChatRoom({ roomId }: { roomId: string }) {
         />
       )}
       <Sidebar
+        key={roomId}
         state={sidebar}
         currentId={roomId}
+        collection={
+          result.data
+            ? result.data.character.images.length
+              ? "show"
+              : "none"
+            : "loading"
+        }
         onDeleted={leaveDeletedRoom}
         drawerTitle={
           <Link

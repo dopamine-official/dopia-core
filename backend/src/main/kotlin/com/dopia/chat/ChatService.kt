@@ -35,6 +35,18 @@ data class RoomImage(
     val imageUrl: String,
 )
 
+/** One slot of the collection: the address once collected, null until then (4-2-12). */
+data class CollectionImage(
+    @get:JsonInclude(JsonInclude.Include.ALWAYS)
+    val imageUrl: String?,
+)
+
+data class CollectionView(
+    val images: List<CollectionImage>,
+    /** Collected, then taken off the character. */
+    val removedImages: List<CollectionImage>,
+)
+
 data class OpenResponse(
     val roomId: UUID,
     val created: Boolean,
@@ -276,6 +288,26 @@ class ChatService(
                 generating = messages.any { it.turnStatus == "generating" },
                 model = models.of(room).let { RoomModel(it.id, it.displayName, it.provider, it.enabled) },
                 models = models.all().filter { it.enabled }.map { ModelOption(it.id, it.displayName, it.provider, it.creditsPerTurn) },
+            )
+        }!!
+
+    /** 4-2-12: the character's pictures in order, each with its address only if collected. */
+    fun collection(
+        identity: Identity,
+        locale: RequestLocale,
+        roomId: UUID,
+    ): CollectionView =
+        tx.execute {
+            val room = ownedRoom(identity, roomId)
+            val current =
+                characters
+                    .forChat(room.characterId, locale.locale, adultAllowed = true, requesterId = identity.accountId)
+                    .images
+                    .map { it.imageUrl }
+            val collected = repository.collectedImages(identity.accountId, room.characterId)
+            CollectionView(
+                current.map { CollectionImage(it.takeIf(collected::contains)) },
+                (collected - current.toSet()).map(::CollectionImage),
             )
         }!!
 
@@ -551,6 +583,7 @@ class ChatService(
         output: String,
         meta: AiMeta,
         sent: AiInputShape,
+        images: List<String> = emptyList(),
     ): UUID? {
         val assistantId =
             tx.execute {
@@ -565,6 +598,7 @@ class ChatService(
                         repository.insertMessage(started.roomId, started.turnId, repository.nextSeq(started.roomId), "assistant", output)
                     }
                 repository.completeTurn(started.turnId, id, meta)
+                repository.collectImages(started.accountId, started.characterId, images)
                 repository.touchRoom(started.roomId)
                 id
             }

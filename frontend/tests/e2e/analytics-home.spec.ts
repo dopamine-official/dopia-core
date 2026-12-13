@@ -652,3 +652,63 @@ test("app error screen retry when the same error is thrown again", async ({
   expect(count(analytics, "retry_finished")).toBe(2);
   expect(count(analytics, "error_screen_viewed")).toBe(2);
 });
+
+test("the chat room's sidebar opens on the image collection", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "the sidebar column is the wide layout");
+  await installStubs(page);
+  const room = await startChat(page);
+  // No pictures: the chat list alone, with no tabs.
+  const sidebar = page.getByRole("complementary");
+  await expect(sidebar.getByRole("tab")).toHaveCount(0);
+  await expect(more(page)).toBeVisible();
+
+  const shown = "/images/mock_gray.svg";
+  await installStubs(page, [
+    {
+      path: `/api/v1/chats/${room}`,
+      merge: {
+        character: {
+          id: "00000000-0000-4000-8000-000000000001",
+          name: "겨울",
+          image_url: shown,
+          images: [
+            { name: "a", image_url: shown },
+            { name: "b", image_url: "/images/b.webp" },
+          ],
+        },
+      },
+    },
+    {
+      path: `/api/v1/chats/${room}/collection`,
+      merge: {
+        images: [{ image_url: shown }, { image_url: null }],
+        removed_images: [{ image_url: shown }],
+      },
+    },
+  ]);
+  await page.reload();
+  const tabs = sidebar.getByRole("tab");
+  await expect(tabs).toHaveText(["이미지 도감", "채팅방 목록"]);
+  await expect(tabs.first()).toHaveAttribute("aria-selected", "true");
+  // The removed picture is shown last and not counted.
+  await expect(sidebar.getByText("2장 중 1장 수집")).toBeVisible();
+  await expect(sidebar.locator(".collection_grid li")).toHaveCount(3);
+  await expect(
+    sidebar.getByRole("img", { name: "수집하지 않은 이미지" }),
+  ).toHaveCount(1);
+
+  await sidebar
+    .getByRole("button", { name: "이미지 크게 보기" })
+    .first()
+    .click();
+  await expect(dialog(page).locator("img")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog(page)).toHaveCount(0);
+
+  await tabs.last().click();
+  await expect(more(page)).toBeVisible();
+  await expect(sidebar.locator(".collection_grid")).toHaveCount(0);
+});

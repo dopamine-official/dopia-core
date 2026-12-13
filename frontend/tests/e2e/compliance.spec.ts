@@ -277,4 +277,16 @@ test("each footer policy button shows its document", async ({ page }) => {
   await expect(
     page.getByRole("dialog").getByRole("heading", { name: "2 禁止內容" }),
   ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page
+    .getByRole("combobox", { name: "語言", exact: true })
+    .selectOption("en-US");
+  await page
+    .getByRole("button", { name: "Content policy", exact: true })
+    .click();
+  await expect(
+    page
+      .getByRole("dialog")
+      .getByRole("heading", { name: "2 Prohibited content" }),
+  ).toBeVisible();
 });

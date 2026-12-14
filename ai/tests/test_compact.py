@@ -54,9 +54,9 @@ async def test_cmp_02_prompt_assembly(harness) -> None:
     user_with = with_summary.prompt.messages[0].content
     assert "Existing summary:\nold summary" in user_with
     assert 'locale "ko-KR"' in with_summary.prompt.system
-    # No placeholder or block of ours is left behind; the `{{img::name}}` the prompt names is text.
+    # No placeholder or block of ours is left behind.
     assert "{{" not in user_with
-    assert "{{" not in with_summary.prompt.system.replace("{{img::name}}", "")
+    assert "{{" not in with_summary.prompt.system
 
 
 async def test_cmp_03_normal_response_and_int_02(harness_factory) -> None:
@@ -67,7 +67,7 @@ async def test_cmp_03_normal_response_and_int_02(harness_factory) -> None:
     body = r.json()
     assert body["summary"] == "사용자는 지난달 타이베이로 이사함."
     meta = body["meta"]
-    assert meta["model"] == "fake-compact" and meta["provider"] == "fake" and meta["prompt_version"] == "compact_v4"
+    assert meta["model"] == "fake-compact" and meta["provider"] == "fake" and meta["prompt_version"] == "compact_v5"
     assert meta["input_token_count"] == 120 and meta["output_token_count"] == 30
     assert "ttft_ms" not in meta and isinstance(meta["generation_ms"], int)
 
@@ -127,4 +127,4 @@ async def test_cmp_07_summary_is_told_to_leave_image_tags_out(harness) -> None:
         r = await client.post("/api/v1/chat/compact", json=compact_body(), headers=ids("r"))
     assert r.status_code == 200
     system = harness.adapter.calls[0].prompt.system
-    assert "`{{img::name}}`" in system and "Leave them out of the summary" in system
+    assert "`[img:name]`" in system and "Leave them out of the summary" in system

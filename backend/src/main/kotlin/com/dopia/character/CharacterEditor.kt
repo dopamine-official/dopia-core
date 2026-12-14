@@ -446,7 +446,7 @@ class CharacterEditor(
     }
 
     /**
-     * The name goes inside `{{img::name}}` in a reply and the model has to write it back exactly,
+     * The name goes inside `[img:name]` in a reply and the model has to write it back exactly,
      * so it is plain: English letters, digits, `_` and `-`. A space becomes `_`.
      */
     private fun imageName(value: String?): String {

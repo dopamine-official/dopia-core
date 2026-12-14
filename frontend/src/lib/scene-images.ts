@@ -1,4 +1,4 @@
-// A reply places a situation image by writing {{img::name}} where the picture belongs. The
+// A reply places a situation image by writing [img:name] where the picture belongs. The
 // stored text keeps the tags; these functions only decide what to show.
 //
 // The picture is not part of a bubble: the reply is cut at each tag, so the text before it,
@@ -8,17 +8,17 @@ export type ScenePart =
   | { type: "text"; text: string }
   | { type: "image"; name: string; image_url: string };
 
-// A saved reply holds the picture's address, {{img::/files/a.webp}}: the server swaps the name
+// A saved reply holds the picture's address, [img:/files/a.webp]: the server swaps the name
 // for it, so a picture renamed later still shows. A reply still arriving holds the name.
 //
-// Models do not always write the tag exactly: one colon, a space inside, another case. A name
-// holds no brace and no line break, so a tag left open cannot swallow the next one.
-const TAG = /\{\{\s*img\s*::?\s*([^{}\n]*?)\s*\}\}/gi;
+// Models do not always write the tag exactly: two colons, a space inside, another case. A name
+// holds no bracket and no line break, so a tag left open cannot swallow the next one.
+const TAG = /\[\s*img\s*::?\s*([^[\]\n]*?)\s*\]/gi;
 // A tag that never closes (a reply cut short, or a model's slip): nothing from it to the end
 // of its line is shown.
-const OPEN_TAG = /\{\{\s*img\s*:[^\n]*/gi;
+const OPEN_TAG = /\[\s*img\s*:[^\n]*/gi;
 // An ending that could still turn into a tag once more text arrives.
-const OPENING = /\{(?:\{\s*(?:i(?:m(?:g\s*(?::[^{}\n]*)?)?)?)?)?$/i;
+const OPENING = /\[(?:\s*(?:i(?:m(?:g\s*(?::[^[\]\n]*)?)?)?)?)?$/i;
 
 function tidy(text: string) {
   return text
@@ -34,7 +34,7 @@ function tidy(text: string) {
  *
  * [saved] is for a reply read from the room: the server put the addresses there, so one is
  * shown even when the character no longer lists it. A reply still arriving comes from the
- * model, and an address in it is shown only when it is one of this character's.
+ * model, which only knows names: an address in it is not shown, as the server does not save it.
  *
  * Pictures with one name are a bundle, and a reply shows one of them. The server saves the one
  * it counts from the id of the turn's user message and the name; [seed] is that id, so a reply
@@ -75,8 +75,9 @@ export function splitSceneImages(
     const address = saved && /^(?:https?:\/\/|\/)/.test(value);
     const image =
       pick(value.toLowerCase()) ??
-      byUrl.get(value) ??
-      (address ? { name: "", image_url: value } : undefined);
+      (address
+        ? (byUrl.get(value) ?? { name: "", image_url: value })
+        : undefined);
     // A bundle is shown once in a reply, whichever of its pictures a tag would show.
     const key = image?.name.trim().toLowerCase() || image?.image_url;
     if (!image || !key || shown.has(key)) continue;

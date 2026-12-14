@@ -33,7 +33,7 @@ STATUS_WINDOW_RE = re.compile(r"<\s*status\s*>.*?<\s*/\s*status\s*>", re.IGNOREC
 STATUS_OPEN_RE = re.compile(r"<\s*status\s*>", re.IGNORECASE)
 # A name never holds a brace or a line break, so a tag left open cannot swallow the next one.
 # Same tolerance as the backend and the web: one colon, spaces and case do not matter.
-IMAGE_TAG_RE = re.compile(r"\{\{\s*img\s*::?\s*([^{}\n]*?)\s*\}\}", re.IGNORECASE)
+IMAGE_TAG_RE = re.compile(r"\[\s*img\s*::?\s*([^\[\]\n]*?)\s*\]", re.IGNORECASE)
 
 # A refused reply is asked for again from the same model, this many times at most.
 REFUSAL_RETRIES = 2

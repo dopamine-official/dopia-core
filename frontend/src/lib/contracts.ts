@@ -67,7 +67,7 @@ export const roomSchema = z.object({
   room_id: z.string(),
   // What the character calls the user here. Null until saved: the room asks for it then.
   user_name: z.string().nullable().default(null),
-  // `images` are the pictures a reply's {{img::name}} tags stand for (lib/scene-images.ts).
+  // `images` are the pictures a reply's [img:name] tags stand for (lib/scene-images.ts).
   character: characterSchema.extend({
     images: z
       .array(z.object({ name: z.string(), image_url: z.string() }))

@@ -48,7 +48,7 @@ data class StatusWindow(
 )
 
 /**
- * A situation image for CHAT. The AI gets [name] and [description] and writes `{{img::name}}`
+ * A situation image for CHAT. The AI gets [name] and [description] and writes `[img:name]`
  * where the picture belongs; the web swaps that tag for [imageUrl].
  */
 data class ChatImage(

@@ -29,7 +29,7 @@ class StubAiClient(
         val image =
             request.character.images
                 .firstOrNull()
-                ?.let { "{{img::${it.name}}}\n" }
+                ?.let { "[img:${it.name}]\n" }
                 .orEmpty()
         val reply = image + replies[completedTurns % replies.size]
         val totalMs = if (behaviour == "slow") 6500L else 2200L

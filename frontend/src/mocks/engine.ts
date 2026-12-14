@@ -378,7 +378,7 @@ function lookup(state: State, characterId: string): Character | undefined {
     // A made character with pictures shows its first one, so the preview has something to see.
     replies: [
       scenes.length
-        ? `{{img::${scenes[0].name}}}\n*고개를 끄덕인다.* 계속 말해 봐.`
+        ? `[img:${scenes[0].name}]\n*고개를 끄덕인다.* 계속 말해 봐.`
         : "*고개를 끄덕인다.* 계속 말해 봐.",
     ],
   };
@@ -766,8 +766,7 @@ export function collection(state: State, roomId: string) {
   return {
     images: images.map(({ name, image_url }) => ({
       image_url:
-        said.includes(`{{img::${name}}}`) ||
-        said.includes(`{{img::${image_url}}}`)
+        said.includes(`[img:${name}]`) || said.includes(`[img:${image_url}]`)
           ? image_url
           : null,
     })),

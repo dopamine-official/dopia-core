@@ -99,7 +99,7 @@ function rich(text: string): ReactNode {
       ),
     );
 }
-// A picture's name goes inside {{img::name}} in a reply and the model has to write it back
+// A picture's name goes inside [img:name] in a reply and the model has to write it back
 // exactly, so it is plain: English letters, digits, _ and -. A space becomes _.
 const IMAGE_NAME = /^[A-Za-z0-9_-]+$/;
 function imageName(value: string) {

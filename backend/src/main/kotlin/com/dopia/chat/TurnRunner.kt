@@ -129,7 +129,7 @@ class TurnRunner(
                             // The pictures of a bundle share a name: the AI reads the bundle once.
                             character.images.distinctBy { it.name.lowercase() }.map { AiImage(it.name, fill(it.description)) },
                         ),
-                    prologue = material.prologue,
+                    prologue = SceneImages.toAi(material.prologue, character.images),
                     userName = started.userName,
                     // The room keeps picture addresses; the AI is told names, so it reads names back.
                     history =

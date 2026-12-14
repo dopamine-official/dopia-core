@@ -3,12 +3,12 @@ package com.dopia.chat
 import com.dopia.character.ChatImage
 
 /**
- * A reply places a situation image by writing `{{img::name}}`. The room keeps the picture's
+ * A reply places a situation image by writing `[img:name]`. The room keeps the picture's
  * address instead of its name, so a picture renamed later still shows in what was said before.
  */
 object SceneImages {
-    // Models do not always write the tag exactly: one colon, a space inside, another case.
-    private val tag = Regex("""\{\{\s*img\s*::?\s*([^{}\n]*?)\s*\}\}""", RegexOption.IGNORE_CASE)
+    // Models do not always write the tag exactly: two colons, a space inside, another case.
+    private val tag = Regex("""\[\s*img\s*::?\s*([^\[\]\n]*?)\s*]""", RegexOption.IGNORE_CASE)
 
     // Stands where a tag was taken out, until its line is known to be empty or not.
     private const val GONE = "\u0000"
@@ -19,7 +19,7 @@ object SceneImages {
         replacement: (String) -> String?,
     ): String =
         tag
-            .replace(text) { match -> replacement(match.groupValues[1])?.let { "{{img::$it}}" } ?: GONE }
+            .replace(text) { match -> replacement(match.groupValues[1])?.let { "[img:$it]" } ?: GONE }
             // A tag that had a line to itself takes the line with it, leaving no gap.
             .replace(emptiedLine, "")
             .replace(GONE, "")
@@ -48,13 +48,12 @@ object SceneImages {
     ): String {
         // The model may change the case of a name; it is still that bundle.
         val byName = images.groupBy { it.name.trim().lowercase() }
-        val byUrl = images.associateBy { it.imageUrl }
         val used = mutableSetOf<String>()
         val stored =
             rewrite(output) { value ->
                 val name = value.lowercase()
-                // A model that has seen an address in an earlier reply may write one back.
-                val image = byName[name]?.let { pick(it, name, seed) } ?: byUrl[value]
+                // The AI only ever reads names, so an address it writes is not taken (CHAT BE 5-1).
+                val image = byName[name]?.let { pick(it, name, seed) }
                 image?.takeIf { used.add(it.name.trim().lowercase()) }?.imageUrl
             }
         // A reply that was nothing but tags we took out is kept as written; the web hides them.

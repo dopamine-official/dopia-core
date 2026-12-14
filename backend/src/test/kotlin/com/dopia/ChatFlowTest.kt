@@ -353,7 +353,7 @@ class ChatFlowTest(
             // A reply that names a picture is saved, and sent, with the picture's address.
             val sent = send(browser, room, "안녕").body()
             assertTrue(sent.contains("event:completed"))
-            assertTrue(sent.contains("{{img::/files/a.webp}}"))
+            assertTrue(sent.contains("[img:/files/a.webp]"))
             val reply =
                 browser
                     .json("GET", "/chats/$room")
@@ -362,7 +362,7 @@ class ChatFlowTest(
                     .last()
                     .get("content")
                     .asString()
-            assertTrue(reply.startsWith("{{img::/files/a.webp}}\n"), reply)
+            assertTrue(reply.startsWith("[img:/files/a.webp]\n"), reply)
             val listed = browser.json("GET", "/chats/recent").get("chats").first { it.get("room_id").asString() == room }
             assertEquals(false, listed.get("character").has("images"))
 

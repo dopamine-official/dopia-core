@@ -84,8 +84,12 @@ def chat_input(request_id: str, account_id: str, body: ChatTurnRequest) -> ChatT
     )
     image_lines = _image_lines(body.character.images or [])
     character["image_list"] = "\n".join(image_lines.values())
-    # The template's example tag names the first image, so the example is always a usable one.
-    character["image_example"] = next(iter(image_lines), "")
+    # The template's example reply names the first two images, so its tags are always usable ones.
+    names = list(image_lines)
+    character["image_example"] = names[0] if names else ""
+    character["image_example_next"] = names[1] if len(names) > 1 else ""
+    # Each image is used once in a reply, so a one-image character can only ask for one block.
+    character["image_block_min"] = "2 blocks" if len(names) > 1 else "1 block"
     # One line in the prompt; empty leaves the name lines out.
     character["user_name"] = " ".join((body.user_name or "").split())
     user_input = body.user_input.strip()

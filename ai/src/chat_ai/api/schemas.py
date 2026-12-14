@@ -16,7 +16,7 @@ class StatusWindow(BaseModel):
 
 
 class CharacterImage(BaseModel):
-    """A situation image the reply may place with `{{img::name}}`. The file itself never comes here."""
+    """A situation image the reply may place with `[img:name]`. The file itself never comes here."""
 
     model_config = ConfigDict(extra="ignore")
     name: StrictStr

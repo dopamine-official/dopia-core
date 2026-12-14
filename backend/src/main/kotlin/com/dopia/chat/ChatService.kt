@@ -25,7 +25,7 @@ data class CharacterSummary(
     val id: UUID,
     val name: String,
     val imageUrl: String,
-    /** The pictures a reply's `{{img::name}}` tags stand for. Only the room view carries them. */
+    /** The pictures a reply's `[img:name]` tags stand for. Only the room view carries them. */
     @get:JsonInclude(JsonInclude.Include.NON_NULL)
     val images: List<RoomImage>? = null,
 )

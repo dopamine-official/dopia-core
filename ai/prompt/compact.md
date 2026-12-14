@@ -1,5 +1,5 @@
 ---
-version: compact_v4
+version: compact_v5
 ---
 <!-- system -->
 You maintain a running summary of a chat between a user and a fictional character.
@@ -24,7 +24,7 @@ Status window
 - If neither has one, do not write one.
 
 Images
-- Some assistant messages contain lines such as `{{img::name}}`. They mark where an illustration was shown and are not part of the story.
+- Some assistant messages contain lines such as `[img:name]`. They mark where an illustration was shown and are not part of the story.
 - Leave them out of the summary. Do not copy them or describe them.
 
 <!-- user -->

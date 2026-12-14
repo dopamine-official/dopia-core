@@ -228,7 +228,7 @@ test("a member makes a character, adds images, submits, chats with it and delete
   await expect(reply.nth(1)).toHaveText("고개를 끄덕인다. 계속 말해 봐.");
   await expect(page.locator(".message_list")).not.toContainText("{{");
 
-  // One under review starts a new room on each chat; the room there is not reopened.
+  // Each chat starts a new room; the room there is not reopened.
   const first = page.url();
   await page.goto("/characters/mine");
   await page

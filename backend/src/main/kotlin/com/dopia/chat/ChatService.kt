@@ -202,6 +202,7 @@ class ChatService(
                 if (!character.canOpenNewRoom) throw notFound()
                 // The first message waits for the user name (4-1-7).
                 val roomId = repository.insertRoom(identity.accountId, characterId, character.isAdult)
+                repository.deleteUnnamedRooms(identity.accountId, roomId)
                 isAdult = character.isAdult
                 OpenResponse(roomId, true)
             }!!

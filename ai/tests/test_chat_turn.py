@@ -83,7 +83,8 @@ async def test_chat_02_input_cleanup_and_03_prompt_assembly(harness) -> None:
     assert "- Gender: female\n- Age: 24\n" in system
     # The summary is the last block: it is the part of the system prompt that changes within a
     # room, so everything before it stays the same from turn to turn (provider prompt caching).
-    assert system.rstrip().endswith("we met yesterday")
+    # The summary is the last material; only the final instruction comes after it.
+    assert "we met yesterday\n\n# Final Instruction\n" in system and system.rstrip().endswith("Traditional Chinese).")
     assert system.index("## Priority Order") < system.index("# Story So Far")
     # The prologue is trimmed and placed in the system prompt only, before the summary.
     assert "## Prologue" in system and "\n*She looks up.* You came.\n" in system

@@ -212,10 +212,15 @@ test("a member makes a character, adds images, submits, chats with it and delete
 
   // The creator chats with it before any review; the first status values are in the room.
   await page.goto("/characters/mine");
+  const opened = page.waitForRequest(
+    (request) =>
+      request.url().endsWith("/chats/open") && request.method() === "POST",
+  );
   await page
     .locator(".mine_item")
     .getByRole("button", { name: "대화하기", exact: true })
     .click();
+  expect((await opened).postDataJSON()).toMatchObject({ new_room: true });
   await expect(page).toHaveURL(/\/chats\/[\da-f-]{36}$/);
   await expect(page.locator(".message.assistant").first()).toContainText(
     "늦었네.",
@@ -231,10 +236,15 @@ test("a member makes a character, adds images, submits, chats with it and delete
   // Each chat starts a new room; the room there is not reopened.
   const first = page.url();
   await page.goto("/characters/mine");
+  const reopened = page.waitForRequest(
+    (request) =>
+      request.url().endsWith("/chats/open") && request.method() === "POST",
+  );
   await page
     .locator(".mine_item")
     .getByRole("button", { name: "대화하기", exact: true })
     .click();
+  expect((await reopened).postDataJSON()).toMatchObject({ new_room: true });
   await expect(page).toHaveURL(/\/chats\/[\da-f-]{36}$/);
   expect(page.url()).not.toBe(first);
 

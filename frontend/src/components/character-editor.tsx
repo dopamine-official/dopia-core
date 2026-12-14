@@ -216,6 +216,8 @@ function Form({ initial }: { initial: CharacterDetail | null }) {
   const [thumbnail, setThumbnail] = useState<Thumbnail | null>(null);
   const [prologue, setPrologue] = useState(() => prologueOf(initial));
   const [prologueNote, setPrologueNote] = useState("");
+  // While picked files are being made smaller, another pick would add to an outdated list.
+  const [prologueBusy, setPrologueBusy] = useState(false);
   const prologueDrag = useRef<number | null>(null);
   const prologueInput = useRef<HTMLInputElement>(null);
   const [images, setImages] = useState<CharacterImage[]>(initial?.images ?? []);
@@ -446,7 +448,8 @@ function Form({ initial }: { initial: CharacterDetail | null }) {
   }
   async function addPrologue(list: FileList | null) {
     const files = Array.from(list ?? []);
-    if (!files.length || busyRef.current) return;
+    if (!files.length || busyRef.current || prologueBusy) return;
+    setPrologueBusy(true);
     const added: Prologue[] = [];
     const skipped: string[] = [];
     const skip = (key: string, file: File) =>
@@ -465,6 +468,7 @@ function Form({ initial }: { initial: CharacterDetail | null }) {
       else added.push({ file: sent, url: URL.createObjectURL(sent) });
     }
     if (!alive.current) return;
+    setPrologueBusy(false);
     putPrologue([...prologue, ...added]);
     clearError("prologue_images");
     setPrologueNote(
@@ -1577,6 +1581,7 @@ function Form({ initial }: { initial: CharacterDetail | null }) {
                       type="button"
                       id="ce_prologue_images"
                       className="ce_drop"
+                      disabled={prologueBusy}
                       onClick={() => prologueInput.current?.click()}
                     >
                       {t("character.create.media.add")}

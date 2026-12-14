@@ -103,13 +103,13 @@ Form: [img:keyword]
 
 Example reply:
 [img:{{image_example}}]
-*She flinches, pulling her hand back halfway.*
-W-wait...!
+*(description)*
+(dialogue)
 
 {{#image_example_next}}
 [img:{{image_example_next}}]
-*Her cheeks turn red as she looks away.*
-Your hand is... warm.
+*(description)*
+(dialogue)
 {{/image_example_next}}
 
 ### Available Keywords

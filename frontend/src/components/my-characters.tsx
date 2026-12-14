@@ -158,7 +158,11 @@ function List() {
         ) : !result.data.characters.length ? (
           <div className="empty_state">
             <p>{t("character.mine.empty")}</p>
-            <Link className="button primary" href="/characters/new">
+            <Link
+              className="button primary"
+              href="/characters/new"
+              onClick={() => send("character_create_clicked")}
+            >
               {t("character.mine.create")}
             </Link>
           </div>

@@ -51,7 +51,8 @@
       "status_window_initial": "Starting values",
       "status_window_rules": "Status window rules (optional)",
       "is_adult": "Adult character",
-      "images": "Situation images"
+      "images": "Situation images",
+      "prologue_images": "Prologue images"
     },
     "hint": {
       "thumbnail": "The picture shown on lists, cards and chat rooms. 1:1, up to 4MB",
@@ -66,7 +67,8 @@
       "status_window_format": "Write it exactly as the status window should look",
       "status_window_initial": "Write the values at the start of a chat, following the format. They show under the first message and the AI continues from them",
       "status_window_rules": "Write when and by how much the values change",
-      "is_adult": "When on, only members who passed adult verification and turned adult mode on see it"
+      "is_adult": "When on, only members who passed adult verification and turned adult mode on see it",
+      "prologue_images": "Shown above the first message in this order. Drag or use the arrow keys to reorder. Up to 5, 4MB each"
     },
     "placeholder": {
       "name": "e.g. The girl next door",
@@ -173,6 +175,10 @@
     "footer": {
       "prompt": "Prompt {count} chars",
       "images": "{count} images"
+    },
+    "prologue": {
+      "skipped_limit": "{name} (over 5)",
+      "picture": "Prologue image {number}"
     }
   },
   "mine": {

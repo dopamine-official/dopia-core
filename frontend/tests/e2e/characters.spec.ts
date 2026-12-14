@@ -642,3 +642,78 @@ test("adult verification passed on another device turns the switch on and keeps 
     "아직 저장하지 않은 소개",
   );
 });
+
+test("prologue images are picked up to five, reordered, shown above the first message and saved with the character", async ({
+  page,
+  isMobile,
+}) => {
+  // CH-WEB-79
+  test.skip(isMobile, "phones are out of scope");
+  await member(page);
+  await page.goto("/characters/new");
+  await step(page, "시작 상황").click();
+  await page
+    .locator(".ce_pane input[type=file]")
+    .setInputFiles(Array.from({ length: 7 }, (_, n) => picture(`p${n}.png`)));
+  const list = page.locator(".ce_prologue li[draggable] img");
+  await expect(list).toHaveCount(5);
+  await expect(page.locator(".ce_pane .ce_note")).toContainText("p5.png");
+  await expect(page.locator(".ce_pane .ce_note")).toContainText("p6.png");
+
+  const sources = () =>
+    list.evaluateAll((images) =>
+      images.map((image) => image.getAttribute("src")),
+    );
+  const before = await sources();
+  await page
+    .locator(".ce_prologue li[draggable]")
+    .nth(2)
+    .dragTo(page.locator(".ce_prologue li[draggable]").nth(0));
+  expect(await sources()).toEqual([
+    before[2],
+    before[0],
+    before[1],
+    before[3],
+    before[4],
+  ]);
+  await page
+    .locator(".ce_prologue li[draggable]")
+    .nth(1)
+    .getByRole("button", { name: "삭제" })
+    .click();
+  const after = await sources();
+  expect(after).toEqual([before[2], before[1], before[3], before[4]]);
+  // The preview shows them above the first message, in the same order.
+  expect(
+    await page
+      .locator(".ce_prologue_preview")
+      .evaluateAll((images) =>
+        images.map((image) => image.getAttribute("src")),
+      ),
+  ).toEqual(after);
+
+  // What each save sends, read where the page sends it: a multipart body is not readable later.
+  await page.evaluate(() => {
+    const sent: (string | null)[] = [];
+    Object.assign(window, { sent });
+    const real = window.fetch;
+    window.fetch = (input, init) => {
+      const body = init?.body;
+      if (body instanceof FormData && body.has("action"))
+        sent.push(
+          `${body.get("prologue_images")} ${body.getAll("prologue_image_files").length}`,
+        );
+      return real(input, init);
+    };
+  });
+  const sent = () =>
+    page.evaluate(() => (window as unknown as { sent: string[] }).sent);
+  await page.getByRole("button", { name: "임시 저장", exact: true }).click();
+  await expect(line(page)).toContainText("저장됨");
+  // Saved files are addresses now: a save with nothing changed sends none of them.
+  await expect(list).toHaveCount(4);
+  await page.getByRole("button", { name: "임시 저장", exact: true }).click();
+  await expect
+    .poll(sent)
+    .toEqual(['["file:0","file:1","file:2","file:3"] 4', "null 0"]);
+});

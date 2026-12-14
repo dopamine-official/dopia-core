@@ -2223,6 +2223,41 @@ body:has(.ce_app) .toast.visible {
   width: 100%;
   margin-top: 8px;
 }
+.ce_prologue {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ce_prologue li {
+  position: relative;
+  width: 110px;
+}
+.ce_prologue li[draggable] {
+  cursor: grab;
+}
+.ce_prologue_delete {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 60%);
+  color: #fff;
+}
+.ce_prologue_preview {
+  display: block;
+  max-width: 100%;
+  margin-bottom: 8px;
+  border-radius: 12px;
+}
 .ce_persona {
   display: grid;
   grid-template-columns: 220px 140px;

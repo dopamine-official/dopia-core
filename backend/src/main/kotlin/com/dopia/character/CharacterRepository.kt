@@ -31,6 +31,8 @@ data class CharacterRow(
     val gender: String?,
     val age: Int?,
     val imageUrl: String?,
+    /** Addresses shown above the first message, in order (3-2-3). */
+    val prologueImages: List<String>,
     val isAdult: Boolean,
     /** True while a public character's images are being changed: the copies are what is public (3-2-9). */
     val hasImageRevision: Boolean,
@@ -60,6 +62,7 @@ data class RevisionRow(
     val gender: String,
     val age: Int,
     val imageUrl: String,
+    val prologueImages: List<String>,
     val isAdult: Boolean,
 )
 
@@ -83,6 +86,7 @@ fun CharacterRow.with(revision: RevisionRow?): CharacterRow =
             gender = revision.gender,
             age = revision.age,
             imageUrl = revision.imageUrl,
+            prologueImages = revision.prologueImages,
             isAdult = revision.isAdult,
         )
     }
@@ -140,6 +144,8 @@ data class CharacterChange(
     val statusWindowEnabled: Boolean? = null,
     val isAdult: Boolean? = null,
     val imageUrl: String? = null,
+    /** The whole list, replacing what is there. */
+    val prologueImages: List<String>? = null,
     val submit: Boolean = false,
 ) {
     data class Value<T>(
@@ -155,12 +161,19 @@ class CharacterRepository(
     private val columns =
         "id, creator_id, status, rejection_reason, source_locale, name, tagline, first_message, personality, speech_style, " +
             "world_setting, status_window_enabled, status_window_format, status_window_initial, status_window_rules, " +
-            "character_name, gender, age, image_url, is_adult, has_image_revision, deleted_at, updated_at"
+            "character_name, gender, age, image_url, prologue_images, is_adult, has_image_revision, deleted_at, updated_at"
 
     private fun json(
         rs: ResultSet,
         column: String,
     ): JsonNode = mapper.readTree(rs.getString(column))
+
+    private fun strings(rs: ResultSet): List<String> =
+        json(rs, "prologue_images").let { list ->
+            (0 until list.size()).map {
+                list.get(it).asString()
+            }
+        }
 
     private val character =
         RowMapper { rs: ResultSet, _: Int ->
@@ -184,6 +197,7 @@ class CharacterRepository(
                 gender = rs.getString("gender"),
                 age = rs.getObject("age") as Int?,
                 imageUrl = rs.getString("image_url"),
+                prologueImages = strings(rs),
                 isAdult = rs.getBoolean("is_adult"),
                 hasImageRevision = rs.getBoolean("has_image_revision"),
                 deleted = rs.getObject("deleted_at") != null,
@@ -194,7 +208,7 @@ class CharacterRepository(
     private val revisionColumns =
         "character_id, status, rejection_reason, name, character_name, tagline, first_message, personality, speech_style, " +
             "world_setting, status_window_enabled, status_window_format, status_window_initial, status_window_rules, " +
-            "gender, age, image_url, is_adult"
+            "gender, age, image_url, prologue_images, is_adult"
 
     private val revision =
         RowMapper { rs: ResultSet, _: Int ->
@@ -216,6 +230,7 @@ class CharacterRepository(
                 gender = rs.getString("gender"),
                 age = rs.getInt("age"),
                 imageUrl = rs.getString("image_url"),
+                prologueImages = strings(rs),
                 isAdult = rs.getBoolean("is_adult"),
             )
         }
@@ -337,6 +352,10 @@ class CharacterRepository(
             sets += "image_url = :image_url"
             params["image_url"] = it
         }
+        change.prologueImages?.let {
+            sets += "prologue_images = :prologue_images::jsonb"
+            params["prologue_images"] = mapper.writeValueAsString(it)
+        }
         // The status trigger does the same; written here too so the rule is in one statement (3-2-4).
         if (change.submit) sets += "status = 'pending', submitted_at = now(), rejection_reason = NULL"
         if (sets.isEmpty()) return
@@ -377,18 +396,20 @@ class CharacterRepository(
         gender: String,
         age: Int,
         imageUrl: String,
+        prologueImages: List<String>,
         isAdult: Boolean,
     ) {
         require(texts.keys == TEXT_COLUMNS.toSet())
         val names = TEXT_COLUMNS.joinToString()
         val values = TEXT_COLUMNS.joinToString { ":$it::jsonb" }
-        val content = TEXT_COLUMNS + listOf("status_window_enabled", "gender", "age", "image_url", "is_adult")
+        val content = TEXT_COLUMNS + listOf("status_window_enabled", "gender", "age", "image_url", "prologue_images", "is_adult")
         val updates = content.joinToString { "$it = EXCLUDED.$it" }
         var statement =
             jdbc.sql(
                 "INSERT INTO character_revisions " +
-                    "(character_id, source_locale, $names, status_window_enabled, gender, age, image_url, is_adult) " +
-                    "VALUES (:id, :locale, $values, :status_window_enabled, :gender, :age, :image_url, :is_adult) " +
+                    "(character_id, source_locale, $names, status_window_enabled, gender, age, image_url, prologue_images, is_adult) " +
+                    "VALUES (:id, :locale, $values, :status_window_enabled, :gender, :age, :image_url, " +
+                    ":prologue_images::jsonb, :is_adult) " +
                     "ON CONFLICT (character_id) DO UPDATE SET $updates, " +
                     "status = 'pending', rejection_reason = NULL, submitted_at = now()",
             )
@@ -404,6 +425,7 @@ class CharacterRepository(
             .param("gender", gender)
             .param("age", age)
             .param("image_url", imageUrl)
+            .param("prologue_images", mapper.writeValueAsString(prologueImages))
             .param("is_adult", isAdult)
             .update()
     }

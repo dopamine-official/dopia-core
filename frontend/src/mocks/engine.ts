@@ -6,6 +6,7 @@ import {
   type LocalEvent,
 } from "@/lib/contracts";
 import { ageConfig, regionToday, type Locale } from "@/i18n";
+import { sceneTag } from "@/lib/scene-images";
 import { consentItems } from "./consents";
 import {
   characters,
@@ -38,6 +39,8 @@ export type StoredCharacter = {
   gender: "female" | "male" | null;
   age: number | null;
   status_window_enabled: boolean;
+  /** Older saved previews have none. */
+  prologue_images?: string[];
   is_adult: boolean;
   image_url: string | null;
   images: StoredImage[];
@@ -369,12 +372,17 @@ function lookup(state: State, characterId: string): Character | undefined {
   const initial = made.status_window_enabled
     ? text("status_window_initial")
     : "";
+  const pictures = (made.prologue_images ?? [])
+    .map((url) => `${sceneTag(url)}\n`)
+    .join("");
   const content = {
     name: text("name"),
     tagline: text("tagline"),
-    first_message: initial
-      ? `${text("first_message")}\n<status>\n${initial}\n</status>`
-      : text("first_message"),
+    first_message:
+      pictures +
+      (initial
+        ? `${text("first_message")}\n<status>\n${initial}\n</status>`
+        : text("first_message")),
     // A made character with pictures shows its first one, so the preview has something to see.
     replies: [
       scenes.length
@@ -972,6 +980,7 @@ function detail(character: StoredCharacter) {
     age: character.age,
     is_adult: character.is_adult,
     image_url: character.image_url,
+    prologue_images: character.prologue_images ?? [],
     images: character.images,
     updated_at: character.updated_at,
   };
@@ -1002,6 +1011,7 @@ export function saveCharacter(
   characterId: string | null,
   fields: Record<string, string>,
   thumbnail?: string,
+  prologueFiles: string[] = [],
 ) {
   const user = creator(state);
   const action = fields.action;
@@ -1056,6 +1066,23 @@ export function saveCharacter(
     current.status_window_enabled,
   );
   const isAdult = flag("is_adult", current.is_adult);
+  let prologue = current.prologue_images ?? [];
+  if ("prologue_images" in fields) {
+    // Saved addresses of this character, or file:N for the N-th file sent (CHARACTER 4-2-6).
+    const list: unknown = JSON.parse(fields.prologue_images);
+    const items = Array.isArray(list) ? list : [];
+    const next = items.map((item) =>
+      typeof item === "string" && item.startsWith("file:")
+        ? prologueFiles[Number(item.slice(5))]
+        : prologue.includes(item)
+          ? (item as string)
+          : undefined,
+    );
+    if (items.length > 5) errors.push(["prologue_images", "too_many"]);
+    else if (!Array.isArray(list) || next.includes(undefined))
+      errors.push(["prologue_images", "invalid_value"]);
+    else prologue = next as string[];
+  }
   if (errors.length) throw invalid(...errors);
   const submit = action === "submit";
   // A public character changes only through a revision; one under review may still be edited.
@@ -1086,6 +1113,7 @@ export function saveCharacter(
     status_window_enabled: statusWindow,
     is_adult: isAdult,
     image_url: image,
+    prologue_images: prologue,
     updated_at: new Date().toISOString(),
   });
   if (submit) {

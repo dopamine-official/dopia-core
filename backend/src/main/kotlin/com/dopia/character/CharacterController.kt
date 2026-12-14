@@ -43,7 +43,8 @@ class CharacterController(
     private fun form(
         fields: Map<String, String>,
         thumbnail: MultipartFile?,
-    ) = CharacterForm(fields["action"], fields, thumbnail?.takeIf { !it.isEmpty }?.bytes)
+        prologueFiles: List<MultipartFile>?,
+    ) = CharacterForm(fields["action"], fields, thumbnail?.takeIf { !it.isEmpty }?.bytes, prologueFiles.orEmpty().map { it.bytes })
 
     @GetMapping("/creators/{creatorId}")
     fun creator(
@@ -70,7 +71,8 @@ class CharacterController(
         locale: RequestLocale,
         @RequestParam fields: Map<String, String>,
         @RequestPart(required = false) thumbnail: MultipartFile?,
-    ) = private(editor.save(identity, locale, null, form(fields, thumbnail)))
+        @RequestPart(name = "prologue_image_files", required = false) prologueFiles: List<MultipartFile>?,
+    ) = private(editor.save(identity, locale, null, form(fields, thumbnail, prologueFiles)))
 
     @RequiresMember
     @PatchMapping("/characters/{characterId}", consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
@@ -80,7 +82,8 @@ class CharacterController(
         @PathVariable characterId: String,
         @RequestParam fields: Map<String, String>,
         @RequestPart(required = false) thumbnail: MultipartFile?,
-    ) = private(editor.save(identity, locale, id(characterId), form(fields, thumbnail)))
+        @RequestPart(name = "prologue_image_files", required = false) prologueFiles: List<MultipartFile>?,
+    ) = private(editor.save(identity, locale, id(characterId), form(fields, thumbnail, prologueFiles)))
 
     @RequiresMember
     @DeleteMapping("/characters/{characterId}")

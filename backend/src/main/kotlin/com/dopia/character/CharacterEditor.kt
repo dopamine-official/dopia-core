@@ -57,6 +57,7 @@ data class CharacterDetail(
     val age: Int?,
     val isAdult: Boolean,
     val imageUrl: String?,
+    val prologueImages: List<String>,
     val images: List<CharacterImageView>,
     val updatedAt: Instant,
 )
@@ -95,7 +96,20 @@ data class CharacterForm(
     /** Raw request fields by name. */
     val fields: Map<String, String>,
     val thumbnail: ByteArray?,
+    /** New prologue images, in the order `file:0`, `file:1`... of `prologue_images` names them. */
+    val prologueFiles: List<ByteArray> = emptyList(),
 )
+
+/** One item of `prologue_images`: a picture already saved, or a new file of the request. */
+sealed interface PrologueEntry {
+    data class Saved(
+        val url: String,
+    ) : PrologueEntry
+
+    data class New(
+        val index: Int,
+    ) : PrologueEntry
+}
 
 /** Removes what a text field must not carry and returns it trimmed (5-1-2). */
 fun cleanText(value: String): String =
@@ -119,6 +133,7 @@ class CharacterEditor(
     private val storage: PhotoStorage,
     private val properties: AppProperties,
     private val tx: TransactionTemplate,
+    private val mapper: tools.jackson.databind.ObjectMapper,
 ) {
     private val log = LoggerFactory.getLogger(CharacterEditor::class.java)
     private val settings = properties.character
@@ -203,6 +218,7 @@ class CharacterEditor(
             age = row.age,
             isAdult = row.isAdult,
             imageUrl = row.imageUrl,
+            prologueImages = row.prologueImages,
             images = repository.images(row.id).map(::view),
             updatedAt = row.updatedAt,
         )
@@ -290,6 +306,36 @@ class CharacterEditor(
         return CharacterChange(texts, gender, age, statusWindowEnabled, isAdult, submit = form.action == "submit")
     }
 
+    /**
+     * Reads `prologue_images` (4-2-6): null when it was not sent and the list stays. Every new
+     * file must be named exactly once, so none is uploaded for nothing.
+     */
+    private fun prologue(form: CharacterForm): List<PrologueEntry>? {
+        val raw = form.fields["prologue_images"]
+
+        fun invalid(code: String = "invalid_value"): Nothing = throw ApiException.invalidInput(FieldError("prologue_images", code))
+        if (raw == null) {
+            if (form.prologueFiles.isNotEmpty()) invalid()
+            return null
+        }
+        val items = runCatching { mapper.readTree(raw) }.getOrNull()?.takeIf { it.isArray } ?: invalid()
+        if (items.size() > settings.prologueImageMaxCount) invalid("too_many")
+        val entries =
+            (0 until items.size()).map(items::get).map { item ->
+                val value = if (item.isString) item.asString() else invalid()
+                if (value.startsWith("file:")) {
+                    val index = value.removePrefix("file:").toIntOrNull() ?: invalid()
+                    if (index !in form.prologueFiles.indices) invalid()
+                    PrologueEntry.New(index)
+                } else {
+                    PrologueEntry.Saved(value)
+                }
+            }
+        val files = entries.filterIsInstance<PrologueEntry.New>().map { it.index }
+        if (entries.distinct().size != entries.size || files.toSet() != form.prologueFiles.indices.toSet()) invalid()
+        return entries
+    }
+
     private fun convert(
         bytes: ByteArray,
         field: String,
@@ -358,8 +404,11 @@ class CharacterEditor(
     ): CharacterDetail {
         assertEnabled(identity)
         val change = parse(form)
+        val prologue = prologue(form)
         val thumbnail = form.thumbnail?.let { convert(it, "thumbnail", processor::thumbnail) }
+        val prologueFiles = form.prologueFiles.map { convert(it, "prologue_images", processor::picture) }
         var uploaded: String? = null
+        val uploadedPrologue = mutableListOf<String>()
         var replaced: String? = null
         try {
             val saved =
@@ -370,9 +419,30 @@ class CharacterEditor(
                     val revision = if (live.approved) repository.revision(characterId) else null
                     val current = live.with(revision)
                     validate(identity, current, change, hasImage = thumbnail != null || current.imageUrl != null)
+                    // Only pictures this character already has may be kept, so no outside address gets in.
+                    if (prologue.orEmpty().any { it is PrologueEntry.Saved && it.url !in current.prologueImages }) {
+                        throw ApiException.invalidInput(FieldError("prologue_images", "invalid_value"))
+                    }
                     if (thumbnail != null) {
                         uploaded = storage.put("characters/$characterId/thumbnail-${UUID.randomUUID()}.webp", thumbnail, "image/webp")
                     }
+                    val newPrologue =
+                        prologueFiles.map {
+                            storage
+                                .put(
+                                    "characters/$characterId/prologue-${UUID.randomUUID()}.webp",
+                                    it,
+                                    "image/webp",
+                                ).also(uploadedPrologue::add)
+                        }
+                    // Files taken off the list stay: rooms that began with them show them (3-2-8).
+                    val prologueImages =
+                        prologue?.map {
+                            when (it) {
+                                is PrologueEntry.Saved -> it.url
+                                is PrologueEntry.New -> newPrologue[it.index]
+                            }
+                        }
                     if (live.approved) {
                         // validate() let only a submit through, and a submit is complete.
                         repository.saveRevision(
@@ -383,6 +453,7 @@ class CharacterEditor(
                             gender = (if (change.gender != null) change.gender.value else current.gender)!!,
                             age = (if (change.age != null) change.age.value else current.age)!!,
                             imageUrl = uploaded ?: current.imageUrl!!,
+                            prologueImages = prologueImages ?: current.prologueImages,
                             isAdult = change.isAdult ?: current.isAdult,
                         )
                         repository.touch(characterId)
@@ -390,7 +461,11 @@ class CharacterEditor(
                         if (uploaded != null) replaced = revision?.imageUrl?.takeIf { it != live.imageUrl }
                     } else {
                         if (uploaded != null) replaced = current.imageUrl
-                        repository.update(characterId, current.sourceLocale, change.copy(imageUrl = uploaded))
+                        repository.update(
+                            characterId,
+                            current.sourceLocale,
+                            change.copy(imageUrl = uploaded, prologueImages = prologueImages),
+                        )
                         if (id != null && change == CharacterChange()) repository.touch(characterId)
                     }
                     detail(repository.find(characterId)!!)
@@ -400,6 +475,7 @@ class CharacterEditor(
             return saved
         } catch (error: Exception) {
             uploaded?.let(storage::delete)
+            uploadedPrologue.forEach(storage::delete)
             throw error
         }
     }

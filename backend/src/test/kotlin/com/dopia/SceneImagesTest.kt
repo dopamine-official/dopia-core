@@ -55,4 +55,17 @@ class SceneImagesTest {
         assertEquals("one  two", SceneImages.toAi("one [img:/files/gone.webp] two", images))
         assertEquals("one", SceneImages.toAi("one", images))
     }
+
+    @Test
+    fun `the prologue goes to the AI without its pictures`() {
+        // BE-35
+        assertEquals(
+            "*She looks up.*\nYou came.\n<status>\nmood: calm\n</status>",
+            SceneImages.strip(
+                SceneImages.tagOf("/files/p1.webp") + "\n" + SceneImages.tagOf("/files/p2.webp") +
+                    "\n*She looks up.*\nYou came.\n<status>\nmood: calm\n</status>",
+            ),
+        )
+        assertEquals("You came.", SceneImages.strip("You came."))
+    }
 }

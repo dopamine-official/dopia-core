@@ -182,6 +182,7 @@ export const characterDetailSchema = z.object({
   age: z.number().nullable(),
   is_adult: z.boolean(),
   image_url: z.string().nullable(),
+  prologue_images: z.array(z.string()),
   images: z.array(characterImageSchema),
   updated_at: z.string(),
 });

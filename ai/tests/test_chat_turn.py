@@ -476,6 +476,9 @@ async def test_chat_11_image_list_assembly(harness) -> None:
     assert "Example reply:\n[img:hallway]\n" in with_images and "\n\n[img:crying]\n" in with_images
     assert with_images.count("at least 2 blocks") == 2 and "1 block" not in with_images
     assert "Image keyword lines do not count toward the word limit" in with_images
+    # The content refusal stays one line; the block rules give way to it.
+    assert with_images.count('except the "I can\'t describe that content." reply') == 1
+    assert "write it alone, with no image line" in with_images
     assert "on a line of its own" in with_images and "inside the status window" in with_images
     assert "repeated name" not in with_images and "nameless" not in with_images
     # Images come before the status window, which must stay the last thing in a reply.
@@ -547,6 +550,16 @@ async def test_chat_13_a_refused_reply_is_asked_for_again_and_never_shown(harnes
     assert len(adapter.calls) == 2
     # The same request both times: same model, same prompt.
     assert adapter.calls[0] == adapter.calls[1]
+    assert h.tracer.records[0].metadata["refusal_count"] == 1
+
+
+async def test_chat_13_a_refusal_behind_image_lines_is_still_caught(harness_factory) -> None:
+    refused = ["[img:", "sad]\n", "[img:crying]\n", *REFUSAL]
+    adapter = FakeAdapter(["[img:hallway]\n", "*She smiles.*"], first_replies=[refused])
+    h = harness_factory(adapter)
+    events = await _turn(h)
+    assert [e[0] for e in events] == ["retrying", "token", "token", "completed"]
+    assert events[-1][1]["output"] == "[img:hallway]\n*She smiles.*"
     assert h.tracer.records[0].metadata["refusal_count"] == 1
 
 

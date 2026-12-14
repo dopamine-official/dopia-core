@@ -173,9 +173,20 @@ async function saveCharacter(request: Request, characterId: string | null) {
   for (const [key, value] of form)
     if (typeof value === "string") fields[key] = value;
   const thumbnail = await pictureUrl(form.get("thumbnail"), "thumbnail", false);
+  const prologue = await Promise.all(
+    form
+      .getAll("prologue_image_files")
+      .map((file) => pictureUrl(file, "prologue_images", true)),
+  );
   return json(
     await run(request, (state) =>
-      engine.saveCharacter(state, characterId, fields, thumbnail || undefined),
+      engine.saveCharacter(
+        state,
+        characterId,
+        fields,
+        thumbnail || undefined,
+        prologue,
+      ),
     ),
   );
 }

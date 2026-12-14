@@ -50,10 +50,12 @@ type Values = Record<TextKey, string> & {
   status_window_enabled: boolean;
   is_adult: boolean;
 };
-type FieldKey = TextKey | "thumbnail" | "gender" | "age" | "is_adult";
+type FieldKey =
+  TextKey | "thumbnail" | "prologue_images" | "gender" | "age" | "is_adult";
 
 const ADULT_MIN_AGE = 20;
 const MAX_IMAGES = 100;
+const MAX_PROLOGUE = 5;
 const MAX_BYTES = 4 * 1024 * 1024;
 const UPLOADS_AT_ONCE = 3;
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
@@ -85,6 +87,7 @@ function stepOf(field: FieldKey): Step {
   if (field === "is_adult") return "register";
   if (field === "thumbnail" || field === "gender" || field === "age")
     return "info";
+  if (field === "prologue_images") return "start";
   return TEXTS.find(([key]) => key === field)![2];
 }
 /** `*action*` in a message shows as emphasis, like the chat room. */
@@ -195,6 +198,10 @@ function Existing({ id }: { id: string }) {
 
 type Line = { text: string; error: boolean };
 type Thumbnail = { file: File; url: string };
+/** A prologue picture: saved ones are the server's address, new ones a file and its preview. */
+type Prologue = { url: string; file?: File };
+const prologueOf = (detail: CharacterDetail | null): Prologue[] =>
+  (detail?.prologue_images ?? []).map((url) => ({ url }));
 
 function Form({ initial }: { initial: CharacterDetail | null }) {
   const { t, account, locale, notice, openAdultVerification, replaceAccount } =
@@ -207,6 +214,10 @@ function Form({ initial }: { initial: CharacterDetail | null }) {
   const savedRef = useRef(initial);
   const [values, setValues] = useState(() => toValues(initial));
   const [thumbnail, setThumbnail] = useState<Thumbnail | null>(null);
+  const [prologue, setPrologue] = useState(() => prologueOf(initial));
+  const [prologueNote, setPrologueNote] = useState("");
+  const prologueDrag = useRef<number | null>(null);
+  const prologueInput = useRef<HTMLInputElement>(null);
   const [images, setImages] = useState<CharacterImage[]>(initial?.images ?? []);
   const imagesRef = useRef(images);
   // The bundles made here that have no picture yet. They are not saved: a bundle is its pictures.
@@ -268,8 +279,12 @@ function Form({ initial }: { initial: CharacterDetail | null }) {
     }) ||
     // What was typed for a bundle with no picture yet is saved nowhere.
     spare.some((bundle) => bundle.description.trim());
+  const prologueChanged =
+    JSON.stringify(prologue.map((item) => item.file ?? item.url)) !==
+    JSON.stringify(saved?.prologue_images ?? []);
   const dirty =
     !!thumbnail ||
+    prologueChanged ||
     imagesDirty ||
     changedTexts.length > 0 ||
     values.gender !== base.gender ||
@@ -421,6 +436,53 @@ function Form({ initial }: { initial: CharacterDetail | null }) {
     clearError("thumbnail");
   }
 
+  /** Lets the preview pictures of new files go once they are off the list. */
+  function putPrologue(next: Prologue[]) {
+    setPrologue((now) => {
+      for (const item of now)
+        if (item.file && !next.includes(item)) URL.revokeObjectURL(item.url);
+      return next;
+    });
+  }
+  async function addPrologue(list: FileList | null) {
+    const files = Array.from(list ?? []);
+    if (!files.length || busyRef.current) return;
+    const added: Prologue[] = [];
+    const skipped: string[] = [];
+    const skip = (key: string, file: File) =>
+      skipped.push(t(`character.create.${key}`, { name: file.name }));
+    for (const file of files) {
+      if (prologue.length + added.length >= MAX_PROLOGUE) {
+        skip("prologue.skipped_limit", file);
+        continue;
+      }
+      if (!IMAGE_TYPES.includes(file.type)) {
+        skip("media.skipped_type", file);
+        continue;
+      }
+      const sent = await shrinkImage(file);
+      if (sent.size > MAX_BYTES) skip("media.skipped_size", file);
+      else added.push({ file: sent, url: URL.createObjectURL(sent) });
+    }
+    if (!alive.current) return;
+    putPrologue([...prologue, ...added]);
+    clearError("prologue_images");
+    setPrologueNote(
+      skipped.length
+        ? t("character.create.media.skipped", {
+            count: skipped.length,
+            list: skipped.join(", "),
+          })
+        : "",
+    );
+  }
+  function moveProloguePicture(from: number, to: number) {
+    if (to < 0 || to >= prologue.length || from === to) return;
+    const next = [...prologue];
+    next.splice(to, 0, ...next.splice(from, 1));
+    putPrologue(next);
+  }
+
   /** What a submit still needs, in screen order. */
   function missing(): FieldKey[] {
     const list: FieldKey[] = [];
@@ -452,6 +514,16 @@ function Form({ initial }: { initial: CharacterDetail | null }) {
       form.set("status_window_enabled", String(values.status_window_enabled));
     if (all || isAdult !== base.is_adult) form.set("is_adult", String(isAdult));
     if (thumbnail) form.set("thumbnail", thumbnail.file);
+    if (all || prologueChanged) {
+      // New files are named by their place among the files sent: file:0, file:1... (4-1).
+      let next = 0;
+      const list = prologue.map((item) =>
+        item.file ? `file:${next++}` : item.url,
+      );
+      form.set("prologue_images", JSON.stringify(list));
+      for (const item of prologue)
+        if (item.file) form.append("prologue_image_files", item.file);
+    }
     return form;
   }
   async function reload() {
@@ -463,6 +535,7 @@ function Form({ initial }: { initial: CharacterDetail | null }) {
       putSaved(detail);
       setValues(toValues(detail));
       setThumbnail(null);
+      putPrologue(prologueOf(detail));
       setErrors({});
       setDrafts({});
       setImageErrors({});
@@ -556,6 +629,8 @@ function Form({ initial }: { initial: CharacterDetail | null }) {
       });
       putSaved(detail);
       setThumbnail(null);
+      // Saved files now have addresses; the next save must not send them again (4-3).
+      putPrologue(prologueOf(detail));
       query.removeQueries({ queryKey: ["my_characters"] });
       if (action === "submit") {
         router.push("/characters/mine");
@@ -574,8 +649,13 @@ function Form({ initial }: { initial: CharacterDetail | null }) {
         (item) => item.field !== "action",
       );
       if (error instanceof ApiError && error.status === 413) {
-        setErrors((now) => ({ ...now, thumbnail: "too_large" }));
-        jump("thumbnail");
+        const field: FieldKey = fields.some(
+          (item) => item.field === "prologue_images",
+        )
+          ? "prologue_images"
+          : "thumbnail";
+        setErrors((now) => ({ ...now, [field]: "too_large" }));
+        jump(field);
         say(t("character.create.image_too_large"), true);
       } else if (fields.length) {
         setErrors((now) => ({
@@ -1437,6 +1517,87 @@ function Form({ initial }: { initial: CharacterDetail | null }) {
 
         {step === "start" && (
           <section className="ce_pane">
+            <div
+              className={`ce_field ${errors.prologue_images ? "invalid" : ""}`}
+            >
+              <span className="ce_label">{label("prologue_images")}</span>
+              <span className="ce_hint">
+                {t("character.create.hint.prologue_images")}
+              </span>
+              <ol className="ce_prologue">
+                {prologue.map((item, index) => (
+                  <li
+                    key={item.url}
+                    draggable
+                    onDragStart={() => (prologueDrag.current = index)}
+                    onDragOver={(event) => event.preventDefault()}
+                    onDrop={(event) => {
+                      event.preventDefault();
+                      if (prologueDrag.current !== null)
+                        moveProloguePicture(prologueDrag.current, index);
+                      prologueDrag.current = null;
+                    }}
+                  >
+                    <button
+                      type="button"
+                      className="ce_drop"
+                      aria-label={t("character.create.prologue.picture", {
+                        number: index + 1,
+                      })}
+                      // Arrow keys move it, for those who do not drag.
+                      onKeyDown={(event) => {
+                        const by =
+                          event.key === "ArrowLeft"
+                            ? -1
+                            : event.key === "ArrowRight"
+                              ? 1
+                              : 0;
+                        if (!by) return;
+                        event.preventDefault();
+                        moveProloguePicture(index, index + by);
+                      }}
+                    >
+                      <img src={item.url} alt="" />
+                    </button>
+                    <button
+                      type="button"
+                      className="ce_prologue_delete"
+                      aria-label={t("character.create.media.delete")}
+                      onClick={() =>
+                        putPrologue(prologue.filter((other) => other !== item))
+                      }
+                    >
+                      <Icon name="close" />
+                    </button>
+                  </li>
+                ))}
+                {prologue.length < MAX_PROLOGUE && (
+                  <li>
+                    <button
+                      type="button"
+                      id="ce_prologue_images"
+                      className="ce_drop"
+                      onClick={() => prologueInput.current?.click()}
+                    >
+                      {t("character.create.media.add")}
+                    </button>
+                  </li>
+                )}
+              </ol>
+              <input
+                ref={prologueInput}
+                type="file"
+                hidden
+                multiple
+                accept={IMAGE_TYPES.join(",")}
+                onChange={(event: ChangeEvent<HTMLInputElement>) => {
+                  void addPrologue(event.target.files);
+                  event.target.value = "";
+                }}
+              />
+              {prologueNote && <span className="ce_note">{prologueNote}</span>}
+              {errorText("prologue_images")}
+            </div>
             {textField("first_message", { long: true })}
           </section>
         )}
@@ -1806,6 +1967,14 @@ function Form({ initial }: { initial: CharacterDetail | null }) {
                 {values.character_name.trim() ||
                   t("character.create.preview.character_name_empty")}
               </div>
+              {prologue.map((item) => (
+                <img
+                  key={item.url}
+                  className="ce_prologue_preview"
+                  src={item.url}
+                  alt=""
+                />
+              ))}
               <div className="ce_bubble">
                 {values.first_message.trim() ? (
                   rich(values.first_message.trim())

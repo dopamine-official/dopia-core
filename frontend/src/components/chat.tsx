@@ -792,9 +792,10 @@ function ChatRoom({ roomId }: { roomId: string }) {
                     message={message}
                     previousStatus={previousStatuses[index]}
                     locale={locale}
-                    // The room's first message is the creator's text, not a reply: no pictures.
+                    // The room's first message is the creator's text, not a reply: only the
+                    // prologue pictures the server put in by address, no situation image.
                     {...(index === 0 && message.client_message_id === null
-                      ? { images: [] }
+                      ? { images: [], saved: true }
                       : { images: sceneImages, saved: true })}
                     onImageLoad={keepBottom}
                     {...(message === lastReply && !generating

@@ -51,7 +51,8 @@
       "status_window_initial": "처음 상태값",
       "status_window_rules": "상태창 규칙 (선택)",
       "is_adult": "성인 캐릭터",
-      "images": "상황 이미지"
+      "images": "상황 이미지",
+      "prologue_images": "프롤로그 이미지"
     },
     "hint": {
       "thumbnail": "목록, 카드, 채팅방에 보이는 대표 이미지예요. 1:1, 4MB 이하",
@@ -66,7 +67,8 @@
       "status_window_format": "상태창에 보일 모양 그대로 적어 주세요",
       "status_window_initial": "대화를 시작할 때의 값을 형식에 맞춰 적어 주세요. 첫 메시지 아래에 보이고, AI가 이 값에서 이어 가요",
       "status_window_rules": "값이 언제, 얼마나 바뀌는지 적어 주세요",
-      "is_adult": "켜면 성인 인증을 하고 성인 모드를 켠 회원에게만 보여요"
+      "is_adult": "켜면 성인 인증을 하고 성인 모드를 켠 회원에게만 보여요",
+      "prologue_images": "첫 메시지 위에 이 순서로 보여요. 끌거나 방향키로 순서를 바꿔요. 최대 5장, 각 4MB 이하"
     },
     "placeholder": {
       "name": "예: 옆집 일진녀 정복기",
@@ -173,6 +175,10 @@
     "footer": {
       "prompt": "프롬프트 {count}자",
       "images": "이미지 {count}장"
+    },
+    "prologue": {
+      "skipped_limit": "{name} (5장 초과)",
+      "picture": "프롤로그 이미지 {number}"
     }
   },
   "mine": {

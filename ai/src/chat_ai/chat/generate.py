@@ -30,6 +30,7 @@ from chat_ai.prompt.assembler import AssembledPrompt, PromptAssembler
 log = logging.getLogger("chat_ai.chat")
 # Same tolerance as the web parser: case and spaces inside the tags do not matter.
 STATUS_WINDOW_RE = re.compile(r"<\s*status\s*>.*?<\s*/\s*status\s*>", re.IGNORECASE | re.DOTALL)
+STATUS_OPEN_RE = re.compile(r"<\s*status\s*>", re.IGNORECASE)
 # A name never holds a brace or a line break, so a tag left open cannot swallow the next one.
 # Same tolerance as the backend and the web: one colon, spaces and case do not matter.
 IMAGE_TAG_RE = re.compile(r"\{\{\s*img\s*::?\s*([^{}\n]*?)\s*\}\}", re.IGNORECASE)
@@ -97,6 +98,17 @@ REFUSAL_RE = re.compile(
     ),
     re.IGNORECASE,
 )
+
+
+def earlier_status_window(turn: ChatTurnInput) -> str | None:
+    """The status window a reply without one is given: the latest in the character's earlier
+    replies, else the prologue's. None when neither has one."""
+    replies = [message.content for message in reversed(turn.history) if message.role == "assistant"]
+    for text in (*replies, turn.prologue):
+        blocks: list[str] = STATUS_WINDOW_RE.findall(text)
+        if blocks:
+            return blocks[-1]
+    return None
 
 
 def is_refusal(reply: str) -> bool:
@@ -232,6 +244,16 @@ async def generate_turn(
                 else:
                     done = event
         output = "".join(pieces).strip()
+        status_window_present = STATUS_WINDOW_RE.search(output) is not None
+        if done is not None and output and turn.has_status_window and not STATUS_OPEN_RE.search(output):
+            # The model left the window out: the latest earlier one is added as it was, values
+            # unchanged, so the user still sees a status (6-1). Recorded below as not present.
+            # shortcut: a window cut off after its opening tag is left alone; handle it if replies
+            # start hitting the output limit inside the window.
+            block = earlier_status_window(turn)
+            if block:
+                output += "\n\n" + block
+                yield Event("token", {"text": "\n\n" + block})
         if done is None or not output:
             final = _failed(EMPTY_RESPONSE, "model returned empty text")
         else:
@@ -273,8 +295,8 @@ async def generate_turn(
         # How often the model refused before this outcome; with a failure, every try was refused.
         extra["refusal_count"] = len(refusals)
     if outcome == "completed" and turn.has_status_window:
-        # Recorded only, never repaired: a reply without the window is still a completed reply.
-        extra["status_window_present"] = STATUS_WINDOW_RE.search(final.data["output"]) is not None
+        # What the model wrote, before any earlier window was added: this is the omission rate.
+        extra["status_window_present"] = status_window_present
     if outcome == "completed" and turn.image_names:
         # Recorded only, never repaired: the web leaves out a tag whose name it does not know.
         names = [name.lower() for name in IMAGE_TAG_RE.findall(final.data["output"])]

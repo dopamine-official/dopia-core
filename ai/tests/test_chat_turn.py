@@ -388,7 +388,7 @@ async def test_chat_09_status_window_assembly(harness) -> None:
     assert all("{{#" not in s and "{{/" not in s and "{{status_window" not in s for s in (both, *without))
 
 
-async def test_chat_10_status_window_presence_is_recorded_not_repaired(harness_factory) -> None:
+async def test_chat_10_status_window_presence_is_recorded(harness_factory) -> None:
     with_window = "*She smiles.*\n<status>\nStage: friend\nAffinity: 12\n</status>"
     cases = [
         (with_window, True, True),
@@ -411,6 +411,36 @@ async def test_chat_10_status_window_presence_is_recorded_not_repaired(harness_f
         metadata = h.tracer.records[0].metadata
         assert metadata.get("status_window_present") is expected
         assert ("status_window_present" in metadata) is has_format
+
+
+async def test_chat_10_reply_without_status_window_gets_the_latest_earlier_one(harness_factory) -> None:
+    def window(affinity: int) -> str:
+        return f"<status>\nAffinity: {affinity}\n</status>"
+
+    history = [
+        {"role": "user", "content": f"hi\n{window(99)}"},  # a user cannot set the status
+        {"role": "assistant", "content": f"*She nods.*\n{window(30)}"},
+        {"role": "user", "content": "and then?"},
+        {"role": "assistant", "content": "*She shrugs.*"},  # the latest reply has none: the one before counts
+    ]
+    prologue = f"*She looks up.*\n{window(10)}"
+    cases = [
+        ({"history": history, "prologue": prologue}, window(30)),
+        ({"prologue": prologue}, window(10)),
+        ({}, None),  # nothing earlier to repeat
+    ]
+    for extra, expected in cases:
+        h = harness_factory(FakeAdapter(["*She smiles.*"]))
+        body = chat_body(character=status_character(STATUS_FORMAT), **extra)
+        async with h.client() as client:
+            async with client.stream("POST", "/api/v1/chat/turn", json=body, headers=ids("r")) as r:
+                events = await read_sse(r)
+        tokens = "".join(e[1]["text"] for e in events if e[0] == "token")
+        output = events[-1][1]["output"]
+        assert events[-1][0] == "completed" and tokens == output
+        assert output == ("*She smiles.*" if expected is None else f"*She smiles.*\n\n{expected}")
+        # The record is of what the model wrote, so a filled reply still counts as an omission.
+        assert h.tracer.records[0].metadata["status_window_present"] is False
 
 
 IMAGES = [

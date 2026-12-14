@@ -41,12 +41,17 @@ data class AiHistoryItem(
 
 data class AiGeneration(
     val locale: String,
+    /** The room's model: a name under `models` in the AI server's model config (AI 5-2). */
+    val model: String,
 )
 
 data class AiTurnRequest(
     val character: AiCharacter,
     /** The room's first message. Never part of [history]. */
     val prologue: String,
+    /** What the user's character is called. Left out for a room that has none. */
+    @get:JsonInclude(JsonInclude.Include.NON_NULL)
+    val userName: String? = null,
     val history: List<AiHistoryItem>,
     val summary: String,
     val userInput: String,
@@ -63,7 +68,11 @@ interface AiTurnListener {
     fun onToken(text: String)
 
     /** The model refused and chat-ai is asking it again; no token of the refused reply was sent. */
-    fun onRetrying(reason: String) {}
+    fun onRetrying(
+        reason: String,
+        attempt: Int,
+        maxAttempts: Int,
+    ) {}
 
     /** Preview only: the web stream should be closed now while generation continues. */
     fun onWebDisconnectRequested() {}

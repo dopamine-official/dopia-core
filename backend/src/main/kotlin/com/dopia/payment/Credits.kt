@@ -25,9 +25,6 @@ class Credits(
 ) {
     private val settings = properties.credits
 
-    /** What one reply costs. Shortcut: one price for every model, per-model prices when members pick a model. */
-    val turnCost: Int get() = settings.perTurn
-
     private val usable = "remaining > 0 AND (expires_at IS NULL OR expires_at > now())"
 
     // Charges and refunds lock lots in this one order, so two of them never wait on each other.

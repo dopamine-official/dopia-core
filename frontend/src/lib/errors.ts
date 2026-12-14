@@ -15,6 +15,7 @@ const messages: Record<string, string> = {
   generation_in_progress: "chat.generation_in_progress",
   insufficient_credits: "chat.insufficient_credits",
   provider_rejected: "chat.rejected",
+  model_disabled: "chat.model.disabled",
   room_not_found: "chat.not_found",
   character_not_found: "character.not_found",
   report_limit_reached: "chat.report.limit",

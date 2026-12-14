@@ -45,6 +45,7 @@ services:
       - POSTHOG_HOST
       - REGION_PROFILE
       - CHARACTER_CREATORS
+      - ADMIN_ACCOUNT_IDS
       - COOKIE_DOMAIN
     depends_on: [ai]
     restart: unless-stopped

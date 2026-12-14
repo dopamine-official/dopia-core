@@ -1,5 +1,5 @@
-import { type Page } from "@playwright/test";
-import { test, expect, signIn } from "./fixtures";
+import { type Locator, type Page } from "@playwright/test";
+import { test, expect, sent, signIn } from "./fixtures";
 import { installStubs, setStubs } from "./stubs";
 
 // The smallest valid PNG; the mock checks only the type and size of a picture.
@@ -25,6 +25,20 @@ const step = (page: Page, name: string) =>
     name: new RegExp(name),
   });
 const line = (page: Page) => page.locator(".ce_status");
+/**
+ * Drags a picture onto a bundle. A touch screen has no mouse to drag with, so there the drag
+ * events are sent as the browser would send them.
+ */
+async function drag(from: Locator, to: Locator, touch: boolean) {
+  if (!touch) return from.dragTo(to);
+  const dataTransfer = await from
+    .page()
+    .evaluateHandle(() => new DataTransfer());
+  await from.dispatchEvent("dragstart", { dataTransfer });
+  await to.dispatchEvent("dragover", { dataTransfer });
+  await to.dispatchEvent("drop", { dataTransfer });
+  await from.dispatchEvent("dragend", { dataTransfer });
+}
 
 /** Fills everything a submit needs except the thumbnail. */
 async function fill(page: Page) {
@@ -45,6 +59,7 @@ async function fill(page: Page) {
 
 test("a member makes a character, adds images, submits, chats with it and deletes it", async ({
   page,
+  isMobile,
 }) => {
   await member(page);
   await page.goto("/characters/new");
@@ -58,6 +73,7 @@ test("a member makes a character, adds images, submits, chats with it and delete
   await page.getByRole("button", { name: "임시 저장", exact: true }).click();
   await expect(page).toHaveURL(/\/characters\/[\da-f-]{36}\/edit$/);
   await expect(line(page)).toContainText("저장됨");
+  await expect(page.locator(".toast")).toHaveText("✅ 저장했어요.");
 
   // A submit with gaps goes to the first one and sends nothing.
   await step(page, "등록").click();
@@ -82,47 +98,85 @@ test("a member makes a character, adds images, submits, chats with it and delete
   await page.locator("#ce_status_window_format").fill("호감도: <0~100>");
   await page.locator("#ce_status_window_initial").fill("호감도: 5");
 
-  // Situation images: a name is English letters, digits, _ and -; two files with one name
-  // get different names, and a file named in another script gets a plain one.
+  // Situation images: uploaded pictures go to the gallery. A bundle gives pictures a name and
+  // a situation, and a picture is dragged into it.
   await step(page, "미디어 관리").click();
+  const gallery = page.locator(".ce_gallery .ce_photo");
+  const bundles = page.locator(".ce_bundle");
   await page
-    .locator(".ce_pane > input[type=file]")
+    .locator(".ce_gallery input[type=file]")
     .setInputFiles([
       picture("snow.png"),
       picture("snow.png"),
       picture("눈길.png"),
       { ...picture("메모.txt"), mimeType: "text/plain" },
     ]);
-  await expect(page.locator(".ce_item")).toHaveCount(3);
+  await expect(gallery).toHaveCount(3);
   await expect(line(page)).toContainText("3장 추가");
   await expect(line(page)).toContainText("메모.txt (형식)");
-  const names = page.getByRole("textbox", { name: "이미지 이름" });
+  // Pictures in no bundle are not shown in a chat: the step is not done yet.
+  await expect(step(page, "미디어 관리").locator(".ce_done")).toHaveCount(0);
+  await gallery
+    .last()
+    .getByRole("button", { name: "삭제", exact: true })
+    .click();
+  await expect(gallery).toHaveCount(2);
+  // A new bundle has a name ready, and two bundles cannot have one name.
+  const names = page.getByRole("textbox", { name: "묶음 이름" });
   const descriptions = page.getByRole("textbox", { name: "상황 설명" });
-  await expect(names.nth(0)).toHaveValue("snow");
-  await expect(names.nth(1)).toHaveValue("snow-2");
-  await expect(names.nth(2)).toHaveValue("image");
-  await page.getByRole("button", { name: "삭제", exact: true }).last().click();
-  await expect(page.locator(".ce_item")).toHaveCount(2);
+  await page.locator("#ce_bundle_add").click();
+  await page.locator("#ce_bundle_add").click();
+  await expect(names.nth(0)).toHaveValue("image");
+  await expect(names.nth(1)).toHaveValue("image-2");
+  await names.nth(0).fill("snow");
   await names.nth(1).fill("snow");
-  await expect(page.getByText("같은 이름의 이미지가 있어요.")).toHaveCount(2);
+  await expect(page.getByText("같은 이름의 묶음이 있어요.")).toHaveCount(2);
   await page.getByRole("button", { name: "임시 저장", exact: true }).click();
-  await expect(line(page)).toContainText("같은 이름의 이미지가 있어요.");
+  await expect(line(page)).toContainText("같은 이름의 묶음이 있어요.");
   // A space becomes _, and anything else that is not allowed is not typed at all.
   await names.nth(1).fill("창가 by window!");
   await expect(names.nth(1)).toHaveValue("_by_window");
   await names.nth(1).fill("window");
-  await names.nth(1).blur();
-  await expect(line(page)).not.toContainText("저장됨");
-  // A description is optional: one picture is saved with it and the other without.
   await descriptions.nth(0).fill("눈 오는 거리를 걸을 때");
-  await expect(page.locator(".ce_item .ce_error")).toHaveCount(0);
+  await expect(page.locator(".ce_bundle .ce_error")).toHaveCount(0);
+  // Picked pictures are dragged in together: the two are one bundle.
+  await gallery.nth(0).getByRole("checkbox").check();
+  // Once one is picked, a click on a picture picks it instead of enlarging it.
+  await expect(page.locator(".ce_pick_hint")).toContainText(
+    "이제 사진을 눌러도 선택됩니다.",
+  );
+  // The selection is cleared at once, and a click enlarges again.
+  await page.getByRole("button", { name: "선택 해제", exact: true }).click();
+  await expect(gallery.nth(0).getByRole("checkbox")).not.toBeChecked();
+  await gallery.nth(0).getByRole("checkbox").check();
+  await gallery.nth(1).locator(".ce_thumb").click();
+  await expect(gallery.nth(1).getByRole("checkbox")).toBeChecked();
+  await drag(gallery.nth(0).locator(".ce_thumb"), bundles.nth(0), isMobile);
+  await expect(bundles.nth(0).locator(".ce_photo")).toHaveCount(2);
+  await expect(page.locator(".ce_gallery .ce_photo.used")).toHaveCount(2);
+  await expect(step(page, "미디어 관리").locator(".ce_done")).toHaveCount(1);
+  // One is moved to the other bundle.
+  await drag(
+    bundles.nth(0).locator(".ce_thumb").last(),
+    bundles.nth(1),
+    isMobile,
+  );
+  await expect(bundles.nth(1).locator(".ce_photo")).toHaveCount(1);
+  // A new name is saved with the character, for the whole bundle.
+  await names.nth(0).fill("snow_street");
+  await names.nth(0).blur();
+  await expect(line(page)).not.toContainText("저장됨");
   await page.getByRole("button", { name: "임시 저장", exact: true }).click();
   await expect(line(page)).toContainText("저장됨");
   await page.reload();
   await step(page, "미디어 관리").click();
+  await expect(names.nth(0)).toHaveValue("snow_street");
+  await expect(descriptions.nth(0)).toHaveValue("눈 오는 거리를 걸을 때");
   await expect(names.nth(1)).toHaveValue("window");
-  await page.getByRole("button", { name: "삭제", exact: true }).first().click();
-  await expect(page.locator(".ce_item")).toHaveCount(1);
+  // Taken out, the picture stays in the gallery; a bundle with no picture left is gone.
+  await bundles.nth(0).getByRole("button", { name: "묶음에서 빼기" }).click();
+  await expect(bundles).toHaveCount(1);
+  await expect(gallery).toHaveCount(2);
 
   await step(page, "등록").click();
   await page.getByRole("button", { name: "제출", exact: true }).click();
@@ -142,9 +196,10 @@ test("a member makes a character, adds images, submits, chats with it and delete
   await page.locator("#ce_name").fill("");
   await page.getByRole("button", { name: "임시 저장", exact: true }).click();
   await expect(line(page)).toContainText("저장하지 못했어요");
+  await expect(page.locator(".toast")).toHaveText("저장에 실패했어요.");
   await page.locator("#ce_name").fill("눈 내리는 도시");
   await step(page, "미디어 관리").click();
-  const reviewNames = page.getByRole("textbox", { name: "이미지 이름" });
+  const reviewNames = page.getByRole("textbox", { name: "묶음 이름" });
   await expect(reviewNames).toHaveCount(1);
   await reviewNames.first().fill("window_night");
   await page.getByRole("button", { name: "임시 저장", exact: true }).click();
@@ -172,6 +227,16 @@ test("a member makes a character, adds images, submits, chats with it and delete
   await expect(reply.nth(0)).toHaveAttribute("alt", "window_night");
   await expect(reply.nth(1)).toHaveText("고개를 끄덕인다. 계속 말해 봐.");
   await expect(page.locator(".message_list")).not.toContainText("{{");
+
+  // One under review starts a new room on each chat; the room there is not reopened.
+  const first = page.url();
+  await page.goto("/characters/mine");
+  await page
+    .locator(".mine_item")
+    .getByRole("button", { name: "대화하기", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/chats\/[\da-f-]{36}$/);
+  expect(page.url()).not.toBe(first);
 
   await page.goto("/characters/mine");
   await page
@@ -303,7 +368,7 @@ test("a public character is edited through a revision", async ({ page }) => {
     },
   ]);
   // Inside the app: a page load would put the first stubs back.
-  await page.getByRole("link", { name: "캐릭터챗", exact: true }).click();
+  await page.getByRole("link", { name: "dopia", exact: true }).click();
   await page.getByRole("button", { name: "내 프로필", exact: true }).click();
   await page.getByRole("link", { name: "내 캐릭터 목록", exact: true }).click();
   const item = page.locator(".mine_item");
@@ -349,9 +414,9 @@ test("the situation images of a public character are changed through a revision"
     page.getByText("바꾼 이미지는 제출해서 승인된 뒤에 다른 사람에게 보여요."),
   ).toBeVisible();
   await page
-    .locator(".ce_pane > input[type=file]")
+    .locator(".ce_gallery input[type=file]")
     .setInputFiles(picture("snow.png"));
-  await expect(page.locator(".ce_item")).toHaveCount(1);
+  await expect(page.locator(".ce_gallery .ce_photo")).toHaveCount(1);
 
   // An added image alone is something to submit.
   await step(page, "등록").click();
@@ -360,7 +425,7 @@ test("the situation images of a public character are changed through a revision"
   // Removing it again leaves nothing to submit.
   await step(page, "미디어 관리").click();
   await page.getByRole("button", { name: "삭제", exact: true }).last().click();
-  await expect(page.locator(".ce_item")).toHaveCount(0);
+  await expect(page.locator(".ce_gallery .ce_photo")).toHaveCount(0);
   await step(page, "등록").click();
   await expect(submit).toBeDisabled();
 
@@ -377,12 +442,12 @@ test("the situation images of a public character are changed through a revision"
   await expect(submit).toBeDisabled();
   await step(page, "미디어 관리").click();
   await page
-    .locator(".ce_pane > input[type=file]")
+    .locator(".ce_gallery input[type=file]")
     .setInputFiles(picture("snow.png"));
-  await expect(page.locator(".ce_item")).toHaveCount(1);
+  await expect(page.locator(".ce_gallery .ce_photo")).toHaveCount(1);
   await expect(submit).toBeEnabled();
   await page.getByRole("button", { name: "삭제", exact: true }).last().click();
-  await expect(page.locator(".ce_item")).toHaveCount(0);
+  await expect(page.locator(".ce_gallery .ce_photo")).toHaveCount(0);
   await expect(submit).toBeDisabled();
 
   // The list says when a change is not submitted yet.
@@ -404,10 +469,176 @@ test("the situation images of a public character are changed through a revision"
       },
     },
   ]);
-  await page.getByRole("link", { name: "캐릭터챗", exact: true }).click();
+  await page.getByRole("link", { name: "dopia", exact: true }).click();
   await page.getByRole("button", { name: "내 프로필", exact: true }).click();
   await page.getByRole("link", { name: "내 캐릭터 목록", exact: true }).click();
   const item = page.locator(".mine_item");
   await expect(item).toContainText("공개");
   await expect(item).toContainText("수정 제출 전");
+});
+
+test("a situation image larger than the server keeps is made smaller before it is sent", async ({
+  page,
+}) => {
+  await member(page);
+  await page.goto("/characters/new");
+  await page.locator("#ce_name").fill("큰 그림");
+  const large = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 3000;
+    canvas.height = 2000;
+    canvas.getContext("2d")!.fillRect(0, 0, 3000, 2000);
+    return canvas.toDataURL("image/png").split(",")[1];
+  });
+  // What each upload carries, read where the page sends it.
+  await page.evaluate(() => {
+    const sent: string[] = [];
+    Object.assign(window, { sent });
+    const real = window.fetch;
+    window.fetch = (input, init) => {
+      const body = init?.body;
+      if (body instanceof FormData && body.get("file") instanceof File) {
+        const file = body.get("file") as File;
+        sent.push(`${file.name} ${file.type} ${body.get("position")}`);
+      }
+      return real(input, init);
+    };
+  });
+  await step(page, "미디어 관리").click();
+  await page.locator(".ce_gallery input[type=file]").setInputFiles([
+    {
+      name: "large.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(large, "base64"),
+    },
+    picture("small.png"),
+  ]);
+  await expect(page.locator(".ce_gallery .ce_photo")).toHaveCount(2);
+  const sent = await page.evaluate(
+    () => (window as unknown as { sent: string[] }).sent,
+  );
+  expect([...sent].sort()).toEqual([
+    "large.png image/webp 0",
+    "small.png image/png 1",
+  ]);
+});
+
+test("an unverified member turns the adult switch on through adult verification", async ({
+  page,
+  analytics,
+}) => {
+  await member(page);
+  await page.goto("/characters/new");
+  await fill(page);
+  await step(page, "등록").click();
+  // The switch is there before verification; turning it on asks for it (CH-WEB-79).
+  const adult = page.locator("#ce_is_adult");
+  const toggle = page.locator("label.ce_switch", { has: adult });
+  await expect(adult).not.toBeChecked();
+  await toggle.click();
+  const dialog = page.getByRole("dialog", { name: "성인 인증" });
+  await expect(dialog).toBeVisible();
+  await sent(analytics, "adult_verification_viewed", {
+    source: "character_create",
+  });
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(adult).toBeFocused();
+  await expect(adult).not.toBeChecked();
+
+  await toggle.click();
+  await dialog.getByRole("radio", { name: "남성" }).check();
+  await dialog.getByLabel("연", { exact: true }).pressSequentially("1999");
+  await page.keyboard.type("03");
+  const day = dialog.locator(".birth_part").nth(2);
+  await day.locator(".birth_toggle").click();
+  await day.getByRole("button", { name: "14", exact: true }).click();
+  await dialog.getByRole("button", { name: "확인" }).click();
+  await expect(dialog).toBeHidden();
+  // Passing turns the switch on and keeps what was typed.
+  await expect(adult).toBeChecked();
+  await step(page, "캐릭터 정보").click();
+  await expect(page.locator("#ce_name")).toHaveValue("눈 내리는 도시");
+});
+
+/** Submits the adult verification modal with a birth date `years` ago. */
+async function verify(page: Page, years: number) {
+  const dialog = page.getByRole("dialog", { name: "성인 인증" });
+  const birth = new Date();
+  birth.setUTCFullYear(birth.getUTCFullYear() - years);
+  await dialog.getByRole("radio", { name: "여성" }).check();
+  await dialog
+    .getByLabel("연", { exact: true })
+    .fill(String(birth.getUTCFullYear()));
+  await dialog
+    .getByLabel("월", { exact: true })
+    .fill(String(birth.getUTCMonth() + 1));
+  await dialog
+    .getByLabel("일", { exact: true })
+    .fill(String(birth.getUTCDate()));
+  await dialog.getByRole("button", { name: "확인" }).click();
+  return dialog;
+}
+
+test("a member whose adult verification was refused cannot turn the adult switch on", async ({
+  page,
+}) => {
+  await member(page);
+  await page.goto("/characters/new");
+  await fill(page);
+  await step(page, "등록").click();
+  const adult = page.locator("#ce_is_adult");
+  const toggle = page.locator("label.ce_switch", { has: adult });
+  await toggle.click();
+  const dialog = await verify(page, 10);
+  await expect(
+    dialog.getByText("만 20세 미만은 성인 콘텐츠를 이용할 수 없어요."),
+  ).toBeVisible();
+  await dialog.getByRole("button", { name: "취소" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(adult).not.toBeChecked();
+  // Refused: the switch asks no more and says why (CH-WEB-80).
+  await toggle.click();
+  await expect(dialog).toBeHidden();
+  await expect(adult).not.toBeChecked();
+  await expect(line(page)).toContainText(
+    "성인 인증 조건을 충족하지 않아 성인 캐릭터로 등록할 수 없어요.",
+  );
+});
+
+test("adult verification passed on another device turns the switch on and keeps what was typed", async ({
+  page,
+}) => {
+  await installStubs(page);
+  await member(page);
+  await page.goto("/characters/new");
+  await fill(page);
+  await page.getByRole("button", { name: "임시 저장", exact: true }).click();
+  await expect(page).toHaveURL(/\/characters\/[\da-f-]{36}\/edit$/);
+  await step(page, "캐릭터 정보").click();
+  await page.locator("#ce_tagline").fill("아직 저장하지 않은 소개");
+  // This page keeps reading the account as it was before the verification.
+  await setStubs(page, [
+    {
+      path: "/api/v1/account/me",
+      merge: { adult_verified: false, adult_mode: false },
+    },
+  ]);
+  const other = await page.context().newPage();
+  await other.goto("/");
+  await other.getByRole("switch", { name: "세이프 모드" }).click();
+  await expect(await verify(other, 30)).toBeHidden();
+  await other.close();
+
+  await step(page, "등록").click();
+  const adult = page.locator("#ce_is_adult");
+  await page.locator("label.ce_switch", { has: adult }).click();
+  await setStubs(page, []);
+  // The server answers that it was submitted already; the stored result is a pass.
+  await expect(await verify(page, 30)).toBeHidden();
+  await expect(adult).toBeChecked();
+  await step(page, "캐릭터 정보").click();
+  await expect(page.locator("#ce_tagline")).toHaveValue(
+    "아직 저장하지 않은 소개",
+  );
 });

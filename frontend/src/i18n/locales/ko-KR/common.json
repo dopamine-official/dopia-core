@@ -1,5 +1,5 @@
 {
-  "brand": "캐릭터챗",
+  "brand": "dopia",
   "language": "언어",
   "loading": "불러오는 중…",
   "retry": "다시 불러오기",
@@ -9,7 +9,7 @@
   "back_home": "홈으로",
   "menu": "대화 목록 열기 또는 닫기",
   "home": "홈",
-  "recent": "최근 대화",
+  "recent": "채팅방 목록",
   "no_chats": "아직 나눈 대화가 없어요.",
   "start_chat": "마음에 드는 캐릭터에게 말을 걸어보세요.",
   "load_failed": "불러오지 못했어요. 다시 시도해 주세요.",

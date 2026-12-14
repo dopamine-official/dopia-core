@@ -1,5 +1,5 @@
 {
-  "brand": "Character Chat",
+  "brand": "dopia",
   "language": "Language",
   "loading": "Loading…",
   "retry": "Try again",
@@ -9,7 +9,7 @@
   "back_home": "Back to home",
   "menu": "Toggle conversations",
   "home": "Home",
-  "recent": "Recent conversations",
+  "recent": "Chats",
   "no_chats": "No conversations yet.",
   "start_chat": "Say hello to a character you like.",
   "load_failed": "Could not load this. Please try again.",

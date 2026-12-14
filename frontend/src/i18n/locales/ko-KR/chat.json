@@ -26,6 +26,10 @@
   "message_conflict": "전송 정보가 기존 메시지와 달라요. 복구된 내용을 확인하고 다시 보내 주세요.",
   "more": "{name} 대화 설정",
   "menu_delete": "삭제",
+  "collection": "이미지 도감",
+  "collection_count": "{collected}/{total}",
+  "collection_view": "이미지 크게 보기",
+  "collection_locked": "수집하지 않은 이미지",
   "report": {
     "open": "신고",
     "title": "캐릭터 신고",
@@ -40,5 +44,28 @@
     "submit": "신고",
     "done": "신고가 접수됐어요.",
     "limit": "오늘은 더 신고할 수 없어요."
+  },
+  "user_name": {
+    "title": "어떤 이름으로 불러드릴까요?",
+    "start": "시작",
+    "failed": "이름을 저장하지 못했어요. 다시 시도해 주세요."
+  },
+  "model": {
+    "button": "모델 선택, {name}",
+    "option": "{name}, {credits} 크레딧",
+    "cost": "{credits} 크레딧",
+    "disabled": "이 모델은 비활성화되었어요. 다른 모델로 교체하고 다시 시도해주세요."
+  },
+  "admin": {
+    "title": "모델",
+    "id": "모델 ID",
+    "name": "표시 이름",
+    "credits": "턴당 크레딧",
+    "enabled": "켜짐",
+    "default": "기본",
+    "name_of": "{id} 표시 이름",
+    "credits_of": "{id} 턴당 크레딧",
+    "enabled_of": "{id} 켜짐",
+    "default_of": "{id} 기본 모델"
   }
 }

@@ -61,11 +61,13 @@ export function Icon({
     | "thumb_down"
     | "globe"
     | "flag"
+    | "check"
     | "more";
 }) {
   const paths = {
     menu: "M4 6h16M4 12h16M4 18h16",
     close: "m6 6 12 12M18 6 6 18",
+    check: "m5 12 5 5 9-10",
     send: "M12 19V5m-6 6 6-6 6 6",
     edit: "m16 3 5 5M4 15 16 3a2.1 2.1 0 0 1 5 5L9 20l-6 1z",
     arrow: "m9 5 7 7-7 7",
@@ -631,7 +633,10 @@ function SafeToggle({ onLogin }: { onLogin: () => void }) {
         if (!account.adult_verified) {
           finish("verification_required");
           // Passing turns adult mode on, so no separate change request (ACCOUNT web 2-2-7).
-          openAdultVerification({ onPassed: (next) => changeAccount(next) });
+          openAdultVerification({
+            source: "safe_toggle",
+            onPassed: (next) => changeAccount(next),
+          });
           return;
         }
         setBusy(true);
@@ -838,14 +843,16 @@ export function Loading({ cards = false }: { cards?: boolean }) {
     </div>
   );
 }
-const policies = [
-  "terms_of_service",
-  "privacy_policy",
-  "youth_protection_policy",
-  "character_creation_policy",
-] as const;
+// Footer button key → legal document file. The last key predates the document's name.
+const policyDocs = {
+  terms_of_service: "terms",
+  privacy_policy: "privacy",
+  youth_protection_policy: "youth",
+  character_creation_policy: "content",
+} as const;
+const policies = Object.keys(policyDocs) as (keyof typeof policyDocs)[];
 export function Footer() {
-  const { t } = useSession();
+  const { t, locale } = useSession();
   const send = useTrack();
   const [policy, setPolicy] = useState<(typeof policies)[number] | null>(null);
   return (
@@ -882,7 +889,11 @@ export function Footer() {
           }}
         >
           <div className="policy_body">
-            {t("character.footer.policy_placeholder")}
+            <LegalDocument
+              doc={policyDocs[policy]}
+              locale={locale}
+              fallback={<p>{t("account.consent.body_placeholder")}</p>}
+            />
           </div>
         </Modal>
       )}
@@ -1237,13 +1248,13 @@ function BirthDateField({
 function AdultVerification({ request }: { request: AdultVerificationRequest }) {
   const { t, replaceAccount, closeAdultVerification } = useSession();
   const send = useOverlayTrack();
-  const queryClient = useQueryClient();
+  const { source } = request;
   const viewed = useRef(false);
   useEffect(() => {
     if (viewed.current) return;
     viewed.current = true;
-    send("adult_verification_viewed");
-  }, [send]);
+    send("adult_verification_viewed", { source });
+  }, [send, source]);
   const [gender, setGender] = useState<"male" | "female" | "">("");
   const [birthDate, setBirthDate] = useState("");
   const [busy, setBusy] = useState(false);
@@ -1253,13 +1264,13 @@ function AdultVerification({ request }: { request: AdultVerificationRequest }) {
   // Closed without passing (TRACKING-PLAN 9-9); passing closes it through submit.
   const close = (method: CloseReason | "cancel") => {
     if (busy) return;
-    send("adult_verification_closed", { method, rejected });
+    send("adult_verification_closed", { source, method, rejected });
     closeAdultVerification();
   };
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (busy || rejected || !gender || !birthDate) return;
-    send("adult_verification_submit_clicked");
+    send("adult_verification_submit_clicked", { source });
     setBusy(true);
     setError("");
     let next;
@@ -1273,15 +1284,19 @@ function AdultVerification({ request }: { request: AdultVerificationRequest }) {
         failure instanceof ApiError &&
         failure.code === "adult_verification_submitted"
       ) {
-        // Already submitted elsewhere: take the stored result, reread what SAFE filtered
-        // and close. Stays busy until then so a second click sends nothing.
-        await refreshSession().catch(() => undefined);
-        await queryClient.invalidateQueries();
+        // Already submitted elsewhere: take the stored result and close. Stays busy until
+        // then so a second click sends nothing. Passed there is passed here; the opener
+        // rereads what it needs, and nothing else changed for a list to be read again.
+        const stored = await refreshSession().catch(() => undefined);
         closeAdultVerification();
+        if (stored?.adult_verified) request.onPassed(stored);
         return;
       }
       setBusy(false);
-      send("adult_verification_failed", { code: errorCode(failure) });
+      send("adult_verification_failed", {
+        source,
+        code: errorCode(failure),
+      });
       setError(
         failure instanceof ApiError && failure.status === 403
           ? "character.adult_mode_unavailable"

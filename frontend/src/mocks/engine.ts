@@ -22,7 +22,8 @@ type StoredAccount = Omit<Account, "character_creation_enabled"> & {
 type CharacterStatus = "draft" | "pending" | "approved" | "rejected";
 export type StoredImage = {
   id: string;
-  name: string;
+  /** The bundle the picture is in; null when it is in none. */
+  name: string | null;
   description: string;
   image_url: string;
   position: number;
@@ -53,12 +54,18 @@ export type Turn = {
   finishes_at: number;
   status: "generating" | "completed" | "failed";
   behavior: Scenario["response"];
+  // What the reply cost, given back if it fails.
+  charged?: number;
 };
 export type StoredRoom = {
   room_id: string;
   owner_id: string;
   character_id: string;
   is_adult: boolean;
+  // What the character calls the user. Unset until saved: the room has no first message until then.
+  user_name?: string | null;
+  // The model the member picked; unset follows the default.
+  model_id?: string;
   messages: Message[];
   turns: Turn[];
   updated_at: string;
@@ -80,6 +87,16 @@ export type State = {
   credits?: Record<string, number>;
   // The Taipei date each member last attended on.
   attendance?: Record<string, string>;
+  // The chat models, as an admin left them (CHAT BE 3-2-7).
+  models?: StoredModel[];
+};
+export type StoredModel = {
+  id: string;
+  name: string;
+  provider: string;
+  credits_per_turn: number;
+  enabled: boolean;
+  is_default: boolean;
 };
 type Compliance = {
   consents: string[];
@@ -344,6 +361,10 @@ function lookup(state: State, characterId: string): Character | undefined {
   if (fixed) return fixed;
   const made = state.characters?.find((value) => value.id === characterId);
   if (!made) return undefined;
+  // Only the pictures in a bundle are shown in a chat, each under its bundle's name.
+  const scenes = made.images.flatMap(({ name, image_url }) =>
+    name === null ? [] : [{ name, image_url }],
+  );
   const text = (key: string) => made.texts[key] ?? "";
   const initial = made.status_window_enabled
     ? text("status_window_initial")
@@ -356,8 +377,8 @@ function lookup(state: State, characterId: string): Character | undefined {
       : text("first_message"),
     // A made character with pictures shows its first one, so the preview has something to see.
     replies: [
-      made.images.length
-        ? `{{img::${made.images[0].name}}}\n*고개를 끄덕인다.* 계속 말해 봐.`
+      scenes.length
+        ? `{{img::${scenes[0].name}}}\n*고개를 끄덕인다.* 계속 말해 봐.`
         : "*고개를 끄덕인다.* 계속 말해 봐.",
     ],
   };
@@ -369,7 +390,7 @@ function lookup(state: State, characterId: string): Character | undefined {
         ?.nickname ?? "",
     is_adult: made.is_adult,
     texts: { "ko-KR": content, "zh-TW": content, "en-US": content },
-    images: made.images.map(({ name, image_url }) => ({ name, image_url })),
+    images: scenes,
   };
 }
 export function home(state: State, locale: Locale) {
@@ -429,7 +450,97 @@ export function ownedRoom(state: State, roomId: string) {
   return room;
 }
 const SIGNUP_CREDITS = 1000;
-const TURN_CREDITS = 20;
+const MODELS: StoredModel[] = [
+  {
+    id: "deepseek_low",
+    name: "DeepSeek V4.1 Flash",
+    provider: "deepseek",
+    credits_per_turn: 20,
+    enabled: true,
+    is_default: true,
+  },
+  {
+    id: "opus_low",
+    name: "Claude Opus 5.5",
+    provider: "anthropic",
+    credits_per_turn: 20,
+    enabled: true,
+    is_default: false,
+  },
+  {
+    id: "luna_none",
+    name: "GPT-6 Luna",
+    provider: "openai",
+    credits_per_turn: 20,
+    enabled: true,
+    is_default: false,
+  },
+];
+const models = (state: State) =>
+  (state.models ??= MODELS.map((model) => ({ ...model })));
+/** The model a room generates with: the one picked for it, or the default. */
+function modelOf(state: State, room: StoredRoom) {
+  const all = models(state);
+  return (
+    all.find((model) => model.id === room.model_id) ??
+    all.find((model) => model.is_default)!
+  );
+}
+/** CHAT BE 4-2-10 */
+export function setRoomModel(state: State, roomId: string, modelId: string) {
+  const room = ownedRoom(state, roomId);
+  const model = models(state).find((value) => value.id === modelId);
+  if (!model)
+    throw new ApiError("invalid_input", 422, [
+      { field: "model_id", reason: "unknown" },
+    ]);
+  if (!model.enabled) throw new ApiError("model_disabled", 409);
+  room.model_id = model.id;
+}
+/** The preview has no admin list: every member is one, a guest is not (CHAT BE 5-1-1). */
+function admin(state: State) {
+  if (account(state).is_guest) throw new ApiError("not_found", 404);
+}
+export function adminModels(state: State) {
+  admin(state);
+  return { models: models(state) };
+}
+/** CHAT BE 4-2-11 */
+export function updateAdminModel(
+  state: State,
+  modelId: string,
+  input: {
+    name?: string;
+    credits_per_turn?: number;
+    enabled?: boolean;
+    is_default?: boolean;
+  },
+) {
+  admin(state);
+  const all = models(state);
+  const model = all.find((value) => value.id === modelId);
+  if (!model) throw new ApiError("not_found", 404);
+  const name = input.name?.trim();
+  const credits = input.credits_per_turn;
+  if (
+    !Object.keys(input).length ||
+    (name !== undefined && (!name || name.length > 40)) ||
+    (credits !== undefined &&
+      (!Number.isInteger(credits) || credits < 0 || credits > 1000)) ||
+    input.is_default === false
+  )
+    throw new ApiError("invalid_input", 422);
+  const enabled = input.enabled ?? model.enabled;
+  if (!enabled && (model.is_default || input.is_default))
+    throw new ApiError("default_model_must_be_enabled", 409);
+  if (input.is_default) for (const other of all) other.is_default = false;
+  Object.assign(model, {
+    name: name ?? model.name,
+    credits_per_turn: credits ?? model.credits_per_turn,
+    enabled,
+    is_default: model.is_default || !!input.is_default,
+  });
+}
 export function balance(state: State) {
   const user = account(state);
   if (user.is_guest) return 0;
@@ -458,11 +569,14 @@ export function attend(state: State) {
   }
   return credits(state);
 }
-/** A reply costs TURN_CREDITS, taken before it is generated (PAYMENT 4-1-4). */
-function spend(state: State) {
-  if (balance(state) < TURN_CREDITS)
+/** A reply costs what the room's model costs, taken before it is generated (PAYMENT 4-1-4). */
+function spend(state: State, room: StoredRoom) {
+  const model = modelOf(state, room);
+  if (!model.enabled) throw new ApiError("model_disabled", 409);
+  if (balance(state) < model.credits_per_turn)
     throw new ApiError("insufficient_credits", 402);
-  state.credits![account(state).account_id] -= TURN_CREDITS;
+  state.credits![account(state).account_id] -= model.credits_per_turn;
+  return model.credits_per_turn;
 }
 /** Chat waits for the required consents, then is for members only (CHAT 4-1-1, 4-1-3). */
 export function chatter(state: State) {
@@ -471,7 +585,7 @@ export function chatter(state: State) {
   if (user.is_guest) throw new ApiError("member_required", 403);
   return user;
 }
-export function openRoom(state: State, characterId: string, locale: Locale) {
+export function openRoom(state: State, characterId: string, newRoom = false) {
   const user = chatter(state);
   const character = lookup(state, characterId);
   if (!character) throw new ApiError("character_not_found", 404);
@@ -492,7 +606,8 @@ export function openRoom(state: State, characterId: string, locale: Locale) {
         room.character_id === characterId,
     )
     .sort((a, b) => b.updated_at.localeCompare(a.updated_at))[0];
-  if (existing) return { room_id: existing.room_id, created: false };
+  if (existing && !newRoom)
+    return { room_id: existing.room_id, created: false };
   // The character is there; adult mode is what is missing (CHAT 4-1-1).
   if (character.is_adult && !user.adult_mode)
     throw new ApiError("adult_mode_required", 403);
@@ -501,17 +616,9 @@ export function openRoom(state: State, characterId: string, locale: Locale) {
     owner_id: user.account_id,
     character_id: character.id,
     is_adult: character.is_adult,
-    messages: [
-      {
-        id: id(),
-        role: "assistant",
-        content: character.texts[locale].first_message,
-        created_at: new Date().toISOString(),
-        client_message_id: null,
-        turn_status: null,
-        error_code: null,
-      },
-    ],
+    user_name: null,
+    // The first message waits for the user name (CHAT 4-1-7).
+    messages: [],
     turns: [],
     updated_at: new Date().toISOString(),
     deleted: false,
@@ -522,6 +629,42 @@ export function openRoom(state: State, characterId: string, locale: Locale) {
     room_id: room.room_id,
   });
   return { room_id: room.room_id, created: true };
+}
+/** `typed` null: the room takes the account's nickname (CHAT 4-1-7). */
+export function saveUserName(
+  state: State,
+  roomId: string,
+  typed: string | null,
+  locale: Locale,
+) {
+  const room = ownedRoom(state, roomId);
+  if (room.user_name) throw new ApiError("user_name_already_set", 409);
+  const name = typed?.trim() ?? account(state).nickname ?? "";
+  if (typed !== null && (!name || [...name].length > 20))
+    throw new ApiError("invalid_input", 422, [
+      { field: "user_name", reason: name ? "too_long" : "required" },
+    ]);
+  const character = lookup(state, room.character_id)!;
+  room.user_name = name;
+  // A room stored before user names already has its first message.
+  if (room.messages.length) return;
+  const names: Record<string, string> = {
+    user: name,
+    char: characterInfo(character, locale).name,
+  };
+  room.updated_at = new Date().toISOString();
+  room.messages.push({
+    id: id(),
+    role: "assistant",
+    content: character.texts[locale].first_message.replace(
+      /\{\{\s*(user|char)\s*\}\}/gi,
+      (_, key: string) => names[key.toLowerCase()],
+    ),
+    created_at: room.updated_at,
+    client_message_id: null,
+    turn_status: null,
+    error_code: null,
+  });
 }
 export function settle(state: State, now = Date.now()) {
   // A room whose preview character was removed is hidden everywhere, so nobody could
@@ -536,7 +679,7 @@ export function settle(state: State, now = Date.now()) {
       if (turn.behavior === "fail") {
         // A failed reply gives its credit back.
         if (state.credits?.[room.owner_id] !== undefined)
-          state.credits[room.owner_id] += TURN_CREDITS;
+          state.credits[room.owner_id] += turn.charged ?? 0;
         turn.status = "failed";
         userMessage.turn_status = "failed";
         userMessage.error_code = "mock_response_failed";
@@ -582,12 +725,52 @@ export function roomView(state: State, roomId: string, locale: Locale) {
   const character = lookup(state, room.character_id)!;
   return {
     room_id: roomId,
+    user_name: room.user_name ?? null,
     character: {
       ...characterInfo(character, locale),
       images: character.images ?? [],
     },
     messages: room.messages,
     generating: room.turns.some((turn) => turn.status === "generating"),
+    model: (({ id, name, provider, enabled }) => ({
+      id,
+      name,
+      provider,
+      enabled,
+    }))(modelOf(state, room)),
+    models: models(state)
+      .filter((model) => model.enabled)
+      .map(({ id, name, provider, credits_per_turn }) => ({
+        id,
+        name,
+        provider,
+        credits_per_turn,
+      })),
+  };
+}
+// shortcut: reads the member's rooms (deleted ones too) instead of keeping a record; add
+// stored state if the preview must keep what a regenerated reply showed.
+export function collection(state: State, roomId: string) {
+  const room = ownedRoom(state, roomId);
+  const images = lookup(state, room.character_id)!.images ?? [];
+  const said = state.rooms
+    .filter(
+      (value) =>
+        value.owner_id === room.owner_id &&
+        value.character_id === room.character_id,
+    )
+    .flatMap((value) => value.messages)
+    .filter((message) => message.role === "assistant")
+    .map((message) => message.content)
+    .join("\n");
+  return {
+    images: images.map(({ name, image_url }) => ({
+      image_url:
+        said.includes(`{{img::${name}}}`) ||
+        said.includes(`{{img::${image_url}}}`)
+          ? image_url
+          : null,
+    })),
   };
 }
 export function recent(state: State, locale: Locale) {
@@ -598,6 +781,8 @@ export function recent(state: State, locale: Locale) {
         (room) =>
           !room.deleted &&
           room.owner_id === user.account_id &&
+          // A room with no message yet is not a conversation to come back to.
+          room.messages.length &&
           // Like the backend, skip a room whose character cannot be found.
           lookup(state, room.character_id),
       )
@@ -621,6 +806,7 @@ export function startTurn(
 ): Turn {
   chatter(state);
   const room = ownedRoom(state, roomId);
+  if (!room.user_name) throw new ApiError("user_name_required", 409);
   const existing = room.turns.find(
     (turn) => turn.client_message_id === input.client_message_id,
   );
@@ -635,7 +821,7 @@ export function startTurn(
   }
   if (room.turns.some((turn) => turn.status === "generating"))
     throw new ApiError("generation_in_progress", 409);
-  spend(state);
+  const charged = spend(state, room);
   const replies = lookup(state, room.character_id)!.texts[locale].replies;
   const behavior = state.scenario.response;
   if (behavior === "fail" || behavior === "disconnect")
@@ -653,6 +839,7 @@ export function startTurn(
     finishes_at: now + (behavior === "slow" ? 6500 : 2200),
     status: "generating",
     behavior,
+    charged,
   };
   room.messages.push({
     id: turn.user_message_id,
@@ -700,7 +887,7 @@ export function regenerate(
     throw new ApiError("generation_in_progress", 409);
   const turn = room.turns.findLast((value) => value.status === "completed");
   if (!turn) throw new ApiError("nothing_to_regenerate", 409);
-  spend(state);
+  spend(state, room);
   const replies = lookup(state, room.character_id)!.texts[locale].replies;
   // The next prepared reply, so the new one reads differently.
   turn.response =
@@ -930,61 +1117,81 @@ function imageDescription(value: string | undefined) {
   return description;
 }
 /** Everything but the upload itself, so a refused picture is never read into memory. */
-export function checkImage(
-  state: State,
-  characterId: string,
-  input: { name?: string; description?: string },
-) {
+export function checkImage(state: State, characterId: string) {
   const character = editable(state, characterId);
-  const name = imageName(input.name);
-  const description = imageDescription(input.description);
   if (character.images.length >= MAX_IMAGES)
     throw new ApiError("image_limit_reached", 409);
-  if (character.images.some((value) => value.name === name))
-    throw invalid(["name", "duplicate"]);
-  return { character, name, description };
+  return character;
 }
+/** A new picture is in no bundle: it has no name. */
 export function addImage(
   state: State,
   characterId: string,
-  input: { name?: string; description?: string; image_url: string },
+  input: { position?: string; image_url: string },
 ) {
-  const { character, name, description } = checkImage(
-    state,
-    characterId,
-    input,
-  );
+  const character = checkImage(state, characterId);
+  const position =
+    input.position === undefined ? undefined : Number(input.position);
+  if (position !== undefined && !(Number.isInteger(position) && position >= 0))
+    throw invalid(["position", "invalid_value"]);
   const image: StoredImage = {
     id: id(),
-    name,
-    description,
+    name: null,
+    description: "",
     image_url: input.image_url,
     position:
+      position ??
       Math.max(-1, ...character.images.map((value) => value.position)) + 1,
   };
   character.images.push(image);
+  character.images.sort((a, b) => a.position - b.position);
   character.updated_at = new Date().toISOString();
   return image;
 }
+/**
+ * Puts a picture in the bundle [name], or takes it out of its bundle with null. A picture
+ * joining a bundle takes its description; [description] is for the first picture of a new one.
+ */
 export function updateImage(
   state: State,
   characterId: string,
   imageId: string,
-  input: { name?: string; description?: string },
+  input: { name: string | null; description?: string },
 ) {
   const character = editable(state, characterId);
   const image = character.images.find((value) => value.id === imageId);
   if (!image) throw new ApiError("image_not_found", 404);
-  const name = input.name === undefined ? image.name : imageName(input.name);
+  const name = input.name === null ? null : imageName(input.name);
   const description =
-    input.description === undefined
-      ? image.description
-      : imageDescription(input.description);
-  if (character.images.some((value) => value !== image && value.name === name))
-    throw invalid(["name", "duplicate"]);
+    name === null
+      ? ""
+      : (character.images.find(
+          (value) => value !== image && value.name === name,
+        )?.description ?? imageDescription(input.description));
   Object.assign(image, { name, description });
   character.updated_at = new Date().toISOString();
   return image;
+}
+/** Renames a bundle or changes its description, for all its pictures at once. */
+export function updateBundle(
+  state: State,
+  characterId: string,
+  bundle: string,
+  input: { name?: string; description?: string },
+) {
+  const character = editable(state, characterId);
+  const members = character.images.filter((value) => value.name === bundle);
+  if (!members.length) throw new ApiError("bundle_not_found", 404);
+  const name = input.name === undefined ? bundle : imageName(input.name);
+  const description =
+    input.description === undefined
+      ? members[0].description
+      : imageDescription(input.description);
+  if (name !== bundle && character.images.some((value) => value.name === name))
+    throw invalid(["name", "duplicate"]);
+  for (const value of members) Object.assign(value, { name, description });
+  character.updated_at = new Date().toISOString();
+  return { name, description };
 }
 export function deleteImage(
   state: State,

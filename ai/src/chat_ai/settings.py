@@ -115,24 +115,28 @@ def load_routes(path: Path, missing: list[str]) -> dict[str, Route]:
     data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     routes: dict[str, Route] = {}
     raw_routes = data.get("routes") or {}
-    for name in ROUTE_NAMES:
-        raw = raw_routes.get(name)
+    raw_models = data.get("models") or {}
+    # A request may name any entry under `models` (generation.model, 5-CONTRACT); the three
+    # routes stay required. A route wins when a model has its name.
+    entries = [("routes", name, raw_routes.get(name)) for name in ROUTE_NAMES]
+    entries += [("models", str(name), raw) for name, raw in raw_models.items() if name not in ROUTE_NAMES]
+    for section, name, raw in entries:
         if not isinstance(raw, dict):
-            missing.append(f"routes.{name} in {path.name}")
+            missing.append(f"{section}.{name} in {path.name}")
             continue
         problems = [
             k for k in ("provider", "model", "max_output_tokens", "timeout_seconds") if raw.get(k) in (None, "")
         ]
         if problems:
-            missing.extend(f"routes.{name}.{k} in {path.name}" for k in problems)
+            missing.extend(f"{section}.{name}.{k} in {path.name}" for k in problems)
             continue
         params = raw.get("params") or {}
         if not isinstance(params, dict):
-            missing.append(f"routes.{name}.params must be a mapping in {path.name}")
+            missing.append(f"{section}.{name}.params must be a mapping in {path.name}")
             continue
         reserved = [k for k in RESERVED_PARAMS if k in params]
         if reserved:
-            missing.extend(f"routes.{name}.params.{k} is not allowed in {path.name}" for k in reserved)
+            missing.extend(f"{section}.{name}.params.{k} is not allowed in {path.name}" for k in reserved)
             continue
         routes[name] = Route(
             name=name,

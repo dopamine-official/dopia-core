@@ -2,7 +2,8 @@
 # Changing a model = edit this file, commit, redeploy. No code change.
 #
 # `models` is the list of candidates, each defined once. `routes` picks one per route with
-# `<<: *name`. The server reads `routes` only.
+# `<<: *name`. A chat request may name a model (generation.model): its name here is the model's
+# ID in the backend's chat_models table, so a model members can pick must keep its name.
 #
 # provider: an adapter name (anthropic, openai, openrouter, gemini, fake). API keys come from
 #           environment variables named DEV_<PROVIDER>_API_KEY or PROD_<PROVIDER>_API_KEY.
@@ -107,13 +108,33 @@ models:
       reasoning:
         effort: high
 
+  # Dated snapshot, so the model does not change under us (prices checked 2026-12-10).
+  deepseek_low: &deepseek_low
+    provider: openrouter
+    model: deepseek/deepseek-v4.1-flash-1017
+    max_output_tokens: 4096
+    timeout_seconds: 60
+    params:
+      reasoning:
+        effort: low
+
+  # Thinking cannot be turned off on this model, and its tokens count toward max_output_tokens
+  # (prices checked 2026-12-11: $4 in, $20 out per 1M tokens).
+  opus_low: &opus_low
+    provider: anthropic
+    model: claude-opus-5-5
+    max_output_tokens: 8192
+    timeout_seconds: 60
+    params:
+      output_config:
+        effort: low
+
 routes:
   chat_general:
-    <<: *luna_none
+    <<: *opus_low
 
-  # TBD: which model allows adult content. Same model as general until then.
   chat_adult:
-    <<: *luna_none
+    <<: *opus_low
 
   compact:
     <<: *luna_none

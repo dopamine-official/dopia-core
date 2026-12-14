@@ -120,9 +120,17 @@ describe("status changes", () => {
     expect(
       markStatusChanges(
         "호감도: 40\n체력: 120/200\n돈: 3%\n**기분**: 좋음",
-        "호감도: 40\n체력: 100/200\n돈: 5\n**기분**: 나쁨\n새 항목: 3",
+        "호감도: 40\n체력: 100/300\n돈: 5\n**기분**: 나쁨\n새 항목: 3",
       ),
-    ).toBe("호감도: 40\n체력: 100/200\n돈: 5\n**기분**: 나쁨\n새 항목: 3");
+    ).toBe("호감도: 40\n체력: 100/300\n돈: 5\n**기분**: 나쁨\n새 항목: 3");
+  });
+  it("marks an amount out of a limit by the number before the slash", () => {
+    expect(
+      markStatusChanges(
+        "호감도 : 28/100\n흥분도 : 52/100\n날짜 : 12/10",
+        "호감도 : 31/100\n흥분도 : 52/100\n날짜 : 12/11",
+      ),
+    ).toBe("호감도 : 31/100 (+3)\n흥분도 : 52/100\n날짜 : 12/11");
   });
   it("compares labels without emphasis and keeps decimals clean", () => {
     expect(markStatusChanges("**호감도**: 0.1", "호감도: *0.3*")).toBe(

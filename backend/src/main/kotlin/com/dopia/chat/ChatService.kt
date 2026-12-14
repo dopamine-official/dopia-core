@@ -1,5 +1,6 @@
 package com.dopia.chat
 
+import com.dopia.account.AccountRepository
 import com.dopia.character.CharacterNotFound
 import com.dopia.character.CharacterService
 import com.dopia.common.ApiException
@@ -34,6 +35,17 @@ data class RoomImage(
     val imageUrl: String,
 )
 
+/** One slot of the collection: the address once collected, null until then (4-2-12). */
+data class CollectionImage(
+    @get:JsonInclude(JsonInclude.Include.ALWAYS)
+    val imageUrl: String?,
+)
+
+/** Only the pictures the character has now: one taken off it has lost its file. */
+data class CollectionView(
+    val images: List<CollectionImage>,
+)
+
 data class OpenResponse(
     val roomId: UUID,
     val created: Boolean,
@@ -63,9 +75,29 @@ data class MessageView(
 
 data class RoomView(
     val roomId: UUID,
+    /** Null until the user saves one: the web asks for it then. */
+    val userName: String?,
     val character: CharacterSummary,
     val messages: List<MessageView>,
     val generating: Boolean,
+    /** The model this room generates with; turned off, the room cannot send. */
+    val model: RoomModel,
+    /** Every model that is on, for the picker. */
+    val models: List<ModelOption>,
+)
+
+data class RoomModel(
+    val id: String,
+    val name: String,
+    val provider: String,
+    val enabled: Boolean,
+)
+
+data class ModelOption(
+    val id: String,
+    val name: String,
+    val provider: String,
+    val creditsPerTurn: Int,
 )
 
 /** What the room contributes to an AI turn request (4-2-6). */
@@ -99,9 +131,13 @@ sealed interface TurnStart {
         val isAdult: Boolean,
         val locale: String,
         val accountId: UUID,
+        /** Null only in a room made before rooms had one. */
+        val userName: String?,
         // The sender's adult mode and charge kind, for `server_turn_completed`.
         val adultMode: Boolean,
         val chargeType: String,
+        /** The room's model when the turn started: `generation.model` of the AI request. */
+        val modelId: String,
         /** A regeneration: the AI request of the reply being replaced. */
         val regeneratedFrom: String? = null,
     ) : TurnStart
@@ -123,6 +159,8 @@ class ChatService(
     private val events: AppEvents,
     private val properties: AppProperties,
     private val credits: Credits,
+    private val accounts: AccountRepository,
+    private val models: ChatModels,
 ) {
     private val log = LoggerFactory.getLogger(ChatService::class.java)
 
@@ -147,6 +185,7 @@ class ChatService(
         identity: Identity,
         locale: RequestLocale,
         characterId: UUID,
+        newRoom: Boolean = false,
     ): OpenResponse {
         var isAdult = false
         val opened =
@@ -157,11 +196,12 @@ class ChatService(
                     } catch (error: CharacterNotFound) {
                         throw notFound()
                     }
-                repository.latestRoom(identity.accountId, characterId)?.let { return@execute OpenResponse(it.id, false) }
+                // A creator testing a character under review starts over each time; the rooms there stay (4-1-1).
+                if (!newRoom) repository.latestRoom(identity.accountId, characterId)?.let { return@execute OpenResponse(it.id, false) }
                 if (character.needsAdultMode) throw adultModeOff(locale)
                 if (!character.canOpenNewRoom) throw notFound()
+                // The first message waits for the user name (4-1-7).
                 val roomId = repository.insertRoom(identity.accountId, characterId, character.isAdult)
-                repository.insertMessage(roomId, null, 1, "assistant", character.firstMessage)
                 isAdult = character.isAdult
                 OpenResponse(roomId, true)
             }!!
@@ -174,6 +214,44 @@ class ChatService(
             )
         }
         return opened
+    }
+
+    // 4-1-7 user name
+
+    /** [typed] null: the modal was closed, so the room takes the account's nickname. */
+    fun saveUserName(
+        identity: Identity,
+        locale: RequestLocale,
+        roomId: UUID,
+        typed: String?,
+    ) {
+        tx.executeWithoutResult {
+            val room = repository.lockRoom(roomId)?.takeIf { !it.deleted && it.ownerAccountId == identity.accountId } ?: throw notFound()
+            if (room.userName !=
+                null
+            ) {
+                throw ApiException("user_name_already_set", HttpStatus.CONFLICT, message = "room already has a user name")
+            }
+            val name = typed ?: accounts.profiles(listOf(identity.accountId))[identity.accountId]?.first ?: throw notFound()
+            val character =
+                try {
+                    characters.forChat(room.characterId, locale.locale, adultAllowed = true, requesterId = identity.accountId)
+                } catch (error: CharacterNotFound) {
+                    throw notFound()
+                }
+            repository.setUserName(roomId, name)
+            // A room from before user names already has its first message.
+            if (repository.nextSeq(roomId) == 1) {
+                repository.insertMessage(
+                    roomId,
+                    null,
+                    1,
+                    "assistant",
+                    Placeholders.fill(character.firstMessage, name, character.characterName),
+                )
+                repository.touchRoom(roomId)
+            }
+        }
     }
 
     // 4-1-2 read
@@ -194,6 +272,7 @@ class ChatService(
             val messages = repository.messagesOf(roomId)
             RoomView(
                 roomId = roomId,
+                userName = room.userName,
                 character =
                     CharacterSummary(
                         character.id,
@@ -206,8 +285,41 @@ class ChatService(
                         MessageView(it.id, it.role, it.content, it.createdAt, it.clientMessageId, it.turnStatus, it.errorCode, it.rating)
                     },
                 generating = messages.any { it.turnStatus == "generating" },
+                model = models.of(room).let { RoomModel(it.id, it.displayName, it.provider, it.enabled) },
+                models = models.all().filter { it.enabled }.map { ModelOption(it.id, it.displayName, it.provider, it.creditsPerTurn) },
             )
         }!!
+
+    /** 4-2-12: the character's pictures in order, each with its address only if collected. */
+    fun collection(
+        identity: Identity,
+        locale: RequestLocale,
+        roomId: UUID,
+    ): CollectionView =
+        tx.execute {
+            val room = ownedRoom(identity, roomId)
+            val current =
+                characters
+                    .forChat(room.characterId, locale.locale, adultAllowed = true, requesterId = identity.accountId)
+                    .images
+                    .map { it.imageUrl }
+            val collected = repository.collectedImages(identity.accountId, room.characterId)
+            CollectionView(current.map { CollectionImage(it.takeIf(collected::contains)) })
+        }!!
+
+    /** 4-2-10: the room generates with this model from its next reply. */
+    fun setModel(
+        identity: Identity,
+        roomId: UUID,
+        modelId: String,
+    ) {
+        tx.executeWithoutResult {
+            val room = ownedRoom(identity, roomId)
+            val model = models.all().firstOrNull { it.id == modelId } ?: throw ApiException.invalidInput(FieldError("model_id", "unknown"))
+            if (!model.enabled) throw models.disabled()
+            repository.setRoomModel(room.id, model.id)
+        }
+    }
 
     fun recent(
         identity: Identity,
@@ -220,10 +332,12 @@ class ChatService(
             RecentResponse(
                 rooms.mapNotNull { room ->
                     val character = names[room.characterId] ?: return@mapNotNull null
+                    // A room with no message yet is not a conversation to come back to.
+                    val lastMessage = last[room.id] ?: return@mapNotNull null
                     RecentChat(
                         room.id,
                         CharacterSummary(character.id, character.name, character.imageUrl),
-                        last[room.id],
+                        lastMessage,
                         room.lastMessageAt,
                     )
                 },
@@ -297,6 +411,7 @@ class ChatService(
                 val room =
                     repository.lockRoom(roomId)?.takeIf { !it.deleted && it.ownerAccountId == identity.accountId } ?: throw notFound()
                 characterId = room.characterId
+                if (room.userName == null) throw ApiException("user_name_required", HttpStatus.CONFLICT, message = "room has no user name")
                 repository.findTurn(roomId, clientMessageId)?.let { existing ->
                     val userMessage = repository.findMessage(existing.userMessageId)!!
                     if (userMessage.content != content) {
@@ -318,9 +433,11 @@ class ChatService(
                     }
                 }
                 if (repository.hasGeneratingTurn(roomId)) throw inProgress()
+                // A model that is off generates nothing; the member picks another (2-2 모델 선택).
+                val model = models.of(room).takeIf { it.enabled } ?: throw models.disabled()
                 // Only members chat, so every turn is a credit turn.
                 val chargeType = "credit"
-                val chargeId = UUID.randomUUID().takeIf { credits.turnCost > 0 }
+                val chargeId = UUID.randomUUID().takeIf { model.creditsPerTurn > 0 }
                 val seq = repository.nextSeq(roomId)
                 val userMessageId = repository.insertMessage(roomId, null, seq, "user", content)
                 val aiRequestId = UUID.randomUUID().toString()
@@ -336,7 +453,7 @@ class ChatService(
                         chargeId,
                     )
                 // Short of credits: the exception undoes the message and the turn.
-                chargeId?.let { credits.charge(it, identity.accountId, turnId, credits.turnCost) }
+                chargeId?.let { credits.charge(it, identity.accountId, turnId, model.creditsPerTurn) }
                 repository.linkMessageTurn(userMessageId, turnId)
                 repository.touchRoom(roomId)
                 events.note(
@@ -359,8 +476,10 @@ class ChatService(
                     room.isAdult,
                     locale.locale,
                     identity.accountId,
+                    room.userName,
                     identity.adultMode,
                     chargeType,
+                    model.id,
                 )
             }!!
         } catch (error: DuplicateKeyException) {
@@ -386,16 +505,17 @@ class ChatService(
                     repository.lockRoom(roomId)?.takeIf { !it.deleted && it.ownerAccountId == identity.accountId } ?: throw notFound()
                 characterId = room.characterId
                 if (repository.hasGeneratingTurn(roomId)) throw inProgress()
+                val model = models.of(room).takeIf { it.enabled } ?: throw models.disabled()
                 // Only a reply that ends the conversation: the room's first message is no turn.
                 val turn =
                     repository.lastTurn(roomId)
                         ?: throw ApiException("nothing_to_regenerate", HttpStatus.CONFLICT, message = "no reply to regenerate")
                 val user = repository.findMessage(turn.userMessageId)!!
                 val aiRequestId = UUID.randomUUID().toString()
-                // A regeneration costs what a turn costs; the charge is refunded if it fails.
-                val chargeId = UUID.randomUUID().takeIf { credits.turnCost > 0 }
+                // A regeneration costs what a turn costs with the room's model now; the charge is refunded if it fails.
+                val chargeId = UUID.randomUUID().takeIf { model.creditsPerTurn > 0 }
                 if (!repository.restartTurn(turn.id, aiRequestId, properties.instanceId, chargeId)) throw inProgress()
-                chargeId?.let { credits.charge(it, identity.accountId, turn.id, credits.turnCost) }
+                chargeId?.let { credits.charge(it, identity.accountId, turn.id, model.creditsPerTurn) }
                 TurnStart.Started(
                     turn.id,
                     roomId,
@@ -408,8 +528,10 @@ class ChatService(
                     room.isAdult,
                     locale.locale,
                     identity.accountId,
+                    room.userName,
                     identity.adultMode,
                     "credit",
+                    model.id,
                     regeneratedFrom = turn.aiRequestId,
                 )
             }!!
@@ -457,6 +579,7 @@ class ChatService(
         output: String,
         meta: AiMeta,
         sent: AiInputShape,
+        images: List<String> = emptyList(),
     ): UUID? {
         val assistantId =
             tx.execute {
@@ -471,6 +594,7 @@ class ChatService(
                         repository.insertMessage(started.roomId, started.turnId, repository.nextSeq(started.roomId), "assistant", output)
                     }
                 repository.completeTurn(started.turnId, id, meta)
+                repository.collectImages(started.accountId, started.characterId, images)
                 repository.touchRoom(started.roomId)
                 id
             }

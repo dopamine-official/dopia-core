@@ -26,6 +26,10 @@
   "message_conflict": "傳送資料與既有訊息不同，請確認已還原的內容後重新傳送。",
   "more": "{name} 對話設定",
   "menu_delete": "刪除",
+  "collection": "圖鑑",
+  "collection_count": "{collected}/{total}",
+  "collection_view": "放大圖片",
+  "collection_locked": "尚未收集的圖片",
   "report": {
     "open": "檢舉",
     "title": "檢舉角色",
@@ -40,5 +44,28 @@
     "submit": "檢舉",
     "done": "已收到你的檢舉。",
     "limit": "今天無法再檢舉了。"
+  },
+  "user_name": {
+    "title": "該怎麼稱呼你呢？",
+    "start": "開始",
+    "failed": "無法儲存名稱，請再試一次。"
+  },
+  "model": {
+    "button": "選擇模型，{name}",
+    "option": "{name}，{credits} 點數",
+    "cost": "{credits} 點數",
+    "disabled": "這個模型已停用。請換成其他模型後再試一次。"
+  },
+  "admin": {
+    "title": "模型",
+    "id": "模型 ID",
+    "name": "顯示名稱",
+    "credits": "每回合點數",
+    "enabled": "啟用",
+    "default": "預設",
+    "name_of": "{id} 顯示名稱",
+    "credits_of": "{id} 每回合點數",
+    "enabled_of": "{id} 啟用",
+    "default_of": "{id} 預設模型"
   }
 }

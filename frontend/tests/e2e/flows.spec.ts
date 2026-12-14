@@ -114,7 +114,7 @@ test("a guest is asked to log in for chat; a member chats, edits the profile and
     await page
       .getByRole("button", { name: "대화 목록 열기 또는 닫기", exact: true })
       .click();
-  await page.getByRole("link", { name: "캐릭터챗", exact: true }).click();
+  await page.getByRole("link", { name: "dopia", exact: true }).click();
   await expect(page).toHaveURL("/");
   await page.waitForTimeout(1_000);
   await expect(page).toHaveURL("/");
@@ -224,7 +224,13 @@ test("a refused reply says it is being written again, then restores the text whe
         new ReadableStream({
           async start(controller) {
             await waitFor("dopia:refuse");
-            controller.enqueue(frame("retrying", { reason: "refused" }));
+            controller.enqueue(
+              frame("retrying", {
+                reason: "refused",
+                attempt: 2,
+                max_attempts: 3,
+              }),
+            );
             await waitFor("dopia:reject");
             controller.enqueue(
               frame("failed", { code: "provider_rejected", message: "x" }),
@@ -240,7 +246,9 @@ test("a refused reply says it is being written again, then restores the text whe
   const waiting = page.locator(".typing");
   await expect(waiting).toHaveText("응답을 생성 중입니다");
   await page.evaluate(() => window.dispatchEvent(new Event("dopia:refuse")));
-  await expect(waiting).toHaveText("모델이 응답을 거절하여 재생성 중입니다");
+  await expect(waiting).toHaveText(
+    "모델이 응답을 거절하여 재생성 중입니다 (2/3)",
+  );
   await page.evaluate(() => window.dispatchEvent(new Event("dopia:reject")));
   await expect(page.locator(".inline_error")).toHaveText(
     "답변이 거절됐어요. 입력 내용을 복구했어요.",

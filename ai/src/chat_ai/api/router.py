@@ -86,6 +86,8 @@ def chat_input(request_id: str, account_id: str, body: ChatTurnRequest) -> ChatT
     character["image_list"] = "\n".join(image_lines.values())
     # The template's example tag names the first image, so the example is always a usable one.
     character["image_example"] = next(iter(image_lines), "")
+    # One line in the prompt; empty leaves the name lines out.
+    character["user_name"] = " ".join((body.user_name or "").split())
     user_input = body.user_input.strip()
     if not user_input:
         detail.append({"field": "user_input", "reason": "empty"})
@@ -102,6 +104,7 @@ def chat_input(request_id: str, account_id: str, body: ChatTurnRequest) -> ChatT
         locale=body.generation.locale.strip(),
         is_adult=body.character.is_adult,
         image_names=frozenset(image_lines),
+        model=(body.generation.model or "").strip() or None,
     )
 
 
@@ -130,6 +133,8 @@ async def chat_turn(
     state = request.app.state
     try:
         turn = chat_input(*_ids(x_request_id, x_account_id), body)
+        if turn.model and not state.llm.has(turn.model):
+            raise InputInvalid([{"field": "generation.model", "reason": "unknown"}])
     except InputInvalid as e:
         return failure_response(422, INPUT_INVALID, "input invalid", e.detail)
 

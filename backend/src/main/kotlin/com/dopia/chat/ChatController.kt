@@ -25,6 +25,7 @@ import java.util.UUID
 
 data class OpenRequest(
     val characterId: String?,
+    val newRoom: Boolean? = null,
 )
 
 data class SendRequest(
@@ -32,8 +33,16 @@ data class SendRequest(
     val clientMessageId: String?,
 )
 
+data class UserNameRequest(
+    val userName: String?,
+)
+
 data class RatingRequest(
     val rating: String?,
+)
+
+data class RoomModelRequest(
+    val modelId: String? = null,
 )
 
 @RestController
@@ -55,7 +64,7 @@ class ChatController(
         identity: Identity,
         locale: RequestLocale,
         @RequestBody body: OpenRequest,
-    ): OpenResponse = chat.open(identity, locale, uuid(body.characterId, "character_id"))
+    ): OpenResponse = chat.open(identity, locale, uuid(body.characterId, "character_id"), body.newRoom == true)
 
     @GetMapping("/recent")
     fun recent(
@@ -74,6 +83,47 @@ class ChatController(
             .ok()
             .cacheControl(CacheControl.noStore().cachePrivate())
             .body(chat.view(identity, locale, uuid(roomId, "room_id")))
+
+    @GetMapping("/{room_id}/collection")
+    fun collection(
+        identity: Identity,
+        locale: RequestLocale,
+        @PathVariable("room_id") roomId: String,
+    ): ResponseEntity<CollectionView> =
+        ResponseEntity
+            .ok()
+            .cacheControl(CacheControl.noStore().cachePrivate())
+            .body(chat.collection(identity, locale, uuid(roomId, "room_id")))
+
+    /** No name in the body: the room takes the account's nickname (4-2-9). */
+    @PutMapping("/{room_id}/user-name")
+    fun userName(
+        identity: Identity,
+        locale: RequestLocale,
+        @PathVariable("room_id") roomId: String,
+        @RequestBody body: UserNameRequest,
+    ): ResponseEntity<Void> {
+        val typed = body.userName?.filterNot { it.isISOControl() }?.trim()
+        if (typed != null && textLength(typed) !in 1..20) {
+            throw ApiException.invalidInput(FieldError("user_name", if (typed.isEmpty()) "required" else "too_long"))
+        }
+        chat.saveUserName(identity, locale, uuid(roomId, "room_id"), typed)
+        return ResponseEntity.noContent().build()
+    }
+
+    @PutMapping("/{room_id}/model")
+    fun model(
+        identity: Identity,
+        @PathVariable("room_id") roomId: String,
+        @RequestBody body: RoomModelRequest,
+    ): ResponseEntity<Void> {
+        chat.setModel(
+            identity,
+            uuid(roomId, "room_id"),
+            body.modelId ?: throw ApiException.invalidInput(FieldError("model_id", "required")),
+        )
+        return ResponseEntity.noContent().build()
+    }
 
     @PutMapping("/{room_id}/messages/{message_id}/rating")
     @RequiresMember

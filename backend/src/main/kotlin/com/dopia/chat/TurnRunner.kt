@@ -34,6 +34,8 @@ data class TokenEvent(
 /** The reply is late because the model refused and is being asked again. */
 data class RetryingEvent(
     val reason: String,
+    val attempt: Int,
+    val maxAttempts: Int,
 )
 
 data class CompletedEvent(
@@ -111,6 +113,7 @@ class TurnRunner(
             }
             val character = characters.forChat(started.characterId, started.locale, adultAllowed = true, requesterId = started.accountId)
             val material = chat.aiMaterial(started)
+            val fill = { text: String -> Placeholders.fill(text, started.userName, character.characterName) }
             val request =
                 AiTurnRequest(
                     character =
@@ -118,14 +121,16 @@ class TurnRunner(
                             character.characterName,
                             character.gender,
                             character.age,
-                            character.personality,
-                            character.speechStyle,
-                            character.worldSetting,
+                            fill(character.personality),
+                            fill(character.speechStyle),
+                            fill(character.worldSetting),
                             started.isAdult,
-                            character.statusWindow?.let { AiStatusWindow(it.format, it.rules) },
-                            character.images.map { AiImage(it.name, it.description) },
+                            character.statusWindow?.let { AiStatusWindow(fill(it.format), it.rules?.let(fill)) },
+                            // The pictures of a bundle share a name: the AI reads the bundle once.
+                            character.images.distinctBy { it.name.lowercase() }.map { AiImage(it.name, fill(it.description)) },
                         ),
                     prologue = material.prologue,
+                    userName = started.userName,
                     // The room keeps picture addresses; the AI is told names, so it reads names back.
                     history =
                         material.history.map {
@@ -142,7 +147,7 @@ class TurnRunner(
                         },
                     summary = material.summary,
                     userInput = started.userInput,
-                    generation = AiGeneration(started.locale),
+                    generation = AiGeneration(started.locale, started.modelId),
                 )
             val result =
                 ai.turn(
@@ -156,16 +161,26 @@ class TurnRunner(
                             stream.send("token", TokenEvent(text))
                         }
 
-                        override fun onRetrying(reason: String) = stream.send("retrying", RetryingEvent(reason))
+                        override fun onRetrying(
+                            reason: String,
+                            attempt: Int,
+                            maxAttempts: Int,
+                        ) = stream.send("retrying", RetryingEvent(reason, attempt, maxAttempts))
 
                         override fun onWebDisconnectRequested() = stream.close()
 
                         override fun stillWanted() = wanted.get()
                     },
                 )
-            val output = SceneImages.toStored(result.output, character.images)
+            val output = SceneImages.toStored(result.output, character.images, started.userMessageId.toString())
             val assistantId =
-                chat.complete(started, output, result.meta, AiInputShape(material.history.size, material.summary.isNotEmpty()))
+                chat.complete(
+                    started,
+                    output,
+                    result.meta,
+                    AiInputShape(material.history.size, material.summary.isNotEmpty()),
+                    SceneImages.addresses(output, character.images),
+                )
             if (assistantId != null) {
                 stream.send("completed", CompletedEvent(assistantId, output))
             } else {
@@ -173,6 +188,8 @@ class TurnRunner(
             }
         } catch (error: AiFailure) {
             if (chat.fail(started, error.code, stage(streaming))) {
+                // The code alone is stored; the message is the only record of what exactly happened.
+                log.warn("turn {} failed: {} ({})", started.turnId, error.code, error.message)
                 stream.send("failed", ErrorBody(error.code, error.message, emptyList()))
             } else {
                 sendStoredFailure(started, stream)
@@ -181,8 +198,8 @@ class TurnRunner(
             log.error("turn {} failed", started.turnId, error)
             // request_id is the same key chat-ai reports under, so both sides of a turn line up.
             posthog.captureException(error, started.accountId, mapOf("request_id" to started.aiRequestId))
-            if (chat.fail(started, "ai_unavailable", stage(streaming))) {
-                stream.send("failed", ErrorBody("ai_unavailable", "ai request failed", emptyList()))
+            if (chat.fail(started, "internal_error", stage(streaming))) {
+                stream.send("failed", ErrorBody("internal_error", "internal error", emptyList()))
             } else {
                 sendStoredFailure(started, stream)
             }

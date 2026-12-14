@@ -128,6 +128,7 @@ class CreditsTest(
         assertEquals("free signup 30", grant)
 
         val room = json(cookie, "POST", "/chats/open", """{"character_id":"$winter"}""").get("room_id").asString()
+        call(cookie, "PUT", "/chats/$room/user-name", """{"user_name":"하늘"}""")
         assertTrue(send(cookie, room).body().contains("event:completed"))
         assertEquals(980, balance(cookie))
         assertTrue(call(cookie, "POST", "/chats/$room/regenerate").body().contains("event:completed"))

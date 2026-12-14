@@ -83,7 +83,8 @@ async def test_chat_02_input_cleanup_and_03_prompt_assembly(harness) -> None:
     assert "- Gender: female\n- Age: 24\n" in system
     # The summary is the last block: it is the part of the system prompt that changes within a
     # room, so everything before it stays the same from turn to turn (provider prompt caching).
-    assert system.rstrip().endswith("we met yesterday")
+    # The summary is the last material; only the final instruction comes after it.
+    assert "we met yesterday\n\n# Final Instruction\n" in system and system.rstrip().endswith("Traditional Chinese).")
     assert system.index("## Priority Order") < system.index("# Story So Far")
     # The prologue is trimmed and placed in the system prompt only, before the summary.
     assert "## Prologue" in system and "\n*She looks up.* You came.\n" in system
@@ -116,6 +117,34 @@ async def test_chat_02_prologue_omitted_or_blank_leaves_the_block_out(harness) -
             assert r.status_code == 200
     for call in harness.adapter.calls:
         assert "## Prologue" not in call.prompt.system and "{{" not in call.prompt.system
+
+
+async def test_chat_15_the_request_names_the_model(harness) -> None:
+    async with harness.client() as client:
+        for generation in ({"locale": "ko-KR", "model": "picked"}, {"locale": "ko-KR"}):
+            r = await client.post("/api/v1/chat/turn", json=chat_body(generation=generation), headers=ids("r"))
+            assert r.status_code == 200
+        unknown = chat_body(generation={"locale": "ko-KR", "model": "nope"})
+        r = await client.post("/api/v1/chat/turn", json=unknown, headers=ids("r"))
+    assert [call.model for call in harness.adapter.calls] == ["fake-picked", "fake-general"]
+    assert r.status_code == 422 and r.json()["code"] == "input_invalid"
+    assert r.json()["detail"] == [{"field": "generation.model", "reason": "unknown"}]
+
+
+async def test_chat_14_user_name_is_one_line_in_the_prompt_or_left_out(harness) -> None:
+    omitted = chat_body()
+    async with harness.client() as client:
+        for body in (chat_body(user_name="  하늘\n바다 "), omitted, chat_body(user_name=""), chat_body(user_name=None)):
+            r = await client.post("/api/v1/chat/turn", json=body, headers=ids("r"))
+            assert r.status_code == 200
+    named, *unnamed = (call.prompt.system for call in harness.adapter.calls)
+    assert "- The user's character is named 하늘 바다. " in named
+    assert (
+        named.index("## User's Character") < named.index("is named 하늘 바다") < named.index("## Language and Grammar")
+    )
+    for system in unnamed:
+        assert "is named" not in system and "## User's Character" in system
+    assert all("{{" not in system for system in (named, *unnamed))
 
 
 async def test_chat_04_route_selection(harness) -> None:
@@ -359,7 +388,7 @@ async def test_chat_09_status_window_assembly(harness) -> None:
     assert all("{{#" not in s and "{{/" not in s and "{{status_window" not in s for s in (both, *without))
 
 
-async def test_chat_10_status_window_presence_is_recorded_not_repaired(harness_factory) -> None:
+async def test_chat_10_status_window_presence_is_recorded(harness_factory) -> None:
     with_window = "*She smiles.*\n<status>\nStage: friend\nAffinity: 12\n</status>"
     cases = [
         (with_window, True, True),
@@ -382,6 +411,36 @@ async def test_chat_10_status_window_presence_is_recorded_not_repaired(harness_f
         metadata = h.tracer.records[0].metadata
         assert metadata.get("status_window_present") is expected
         assert ("status_window_present" in metadata) is has_format
+
+
+async def test_chat_10_reply_without_status_window_gets_the_latest_earlier_one(harness_factory) -> None:
+    def window(affinity: int) -> str:
+        return f"<status>\nAffinity: {affinity}\n</status>"
+
+    history = [
+        {"role": "user", "content": f"hi\n{window(99)}"},  # a user cannot set the status
+        {"role": "assistant", "content": f"*She nods.*\n{window(30)}"},
+        {"role": "user", "content": "and then?"},
+        {"role": "assistant", "content": "*She shrugs.*"},  # the latest reply has none: the one before counts
+    ]
+    prologue = f"*She looks up.*\n{window(10)}"
+    cases = [
+        ({"history": history, "prologue": prologue}, window(30)),
+        ({"prologue": prologue}, window(10)),
+        ({}, None),  # nothing earlier to repeat
+    ]
+    for extra, expected in cases:
+        h = harness_factory(FakeAdapter(["*She smiles.*"]))
+        body = chat_body(character=status_character(STATUS_FORMAT), **extra)
+        async with h.client() as client:
+            async with client.stream("POST", "/api/v1/chat/turn", json=body, headers=ids("r")) as r:
+                events = await read_sse(r)
+        tokens = "".join(e[1]["text"] for e in events if e[0] == "token")
+        output = events[-1][1]["output"]
+        assert events[-1][0] == "completed" and tokens == output
+        assert output == ("*She smiles.*" if expected is None else f"*She smiles.*\n\n{expected}")
+        # The record is of what the model wrote, so a filled reply still counts as an omission.
+        assert h.tracer.records[0].metadata["status_window_present"] is False
 
 
 IMAGES = [
@@ -468,7 +527,7 @@ async def test_chat_13_a_refused_reply_is_asked_for_again_and_never_shown(harnes
     assert [e[1]["text"] for e in events if e[0] == "token"] == ["*She smiles.* ", "Of course."]
     assert events[-1][0] == "completed" and events[-1][1]["output"] == "*She smiles.* Of course."
     # The backend is told before the next try, so the web can say why the reply is late.
-    assert events[0] == ("retrying", {"reason": "refused"})
+    assert events[0] == ("retrying", {"reason": "refused", "attempt": 2, "max_attempts": 3})
     assert [e[0] for e in events] == ["retrying", "token", "token", "completed"]
     assert len(adapter.calls) == 2
     # The same request both times: same model, same prompt.
@@ -491,7 +550,8 @@ async def test_chat_13_refused_every_time_fails_as_rejected(harness_factory) -> 
     h = harness_factory(adapter)
     events = await _turn(h)
     assert events == [
-        *[("retrying", {"reason": "refused"})] * REFUSAL_RETRIES,
+        ("retrying", {"reason": "refused", "attempt": 2, "max_attempts": 3}),
+        ("retrying", {"reason": "refused", "attempt": 3, "max_attempts": 3}),
         ("failed", {"code": "provider_rejected", "message": "model refused in its reply"}),
     ]
     assert len(adapter.calls) == REFUSAL_RETRIES + 1

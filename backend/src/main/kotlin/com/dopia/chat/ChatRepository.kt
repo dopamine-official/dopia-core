@@ -15,6 +15,10 @@ data class RoomRow(
     val isAdult: Boolean,
     val lastMessageAt: Instant,
     val deleted: Boolean,
+    /** Null until the user saves one; the room has no first message until then. */
+    val userName: String?,
+    /** The model the member picked; null follows the default model. */
+    val modelId: String? = null,
 )
 
 data class MessageRow(
@@ -73,9 +77,11 @@ class ChatRepository(
                 isAdult = rs.getBoolean("is_adult"),
                 lastMessageAt = rs.instant("last_message_at")!!,
                 deleted = rs.getObject("deleted_at") != null,
+                userName = rs.getString("user_name"),
+                modelId = rs.getString("model_id"),
             )
         }
-    private val roomColumns = "id, owner_account_id, character_id, is_adult, last_message_at, deleted_at"
+    private val roomColumns = "id, owner_account_id, character_id, is_adult, last_message_at, deleted_at, user_name, model_id"
 
     private val message =
         RowMapper { rs: ResultSet, _: Int ->
@@ -170,6 +176,28 @@ class ChatRepository(
             .param("adult", isAdult)
             .query(UUID::class.java)
             .single()
+
+    fun setUserName(
+        id: UUID,
+        userName: String,
+    ) {
+        jdbc
+            .sql("UPDATE chat_rooms SET user_name = :name WHERE id = :id")
+            .param("name", userName)
+            .param("id", id)
+            .update()
+    }
+
+    fun setRoomModel(
+        id: UUID,
+        modelId: String,
+    ) {
+        jdbc
+            .sql("UPDATE chat_rooms SET model_id = :model WHERE id = :id")
+            .param("model", modelId)
+            .param("id", id)
+            .update()
+    }
 
     fun touchRoom(id: UUID) {
         jdbc.sql("UPDATE chat_rooms SET last_message_at = now() WHERE id = :id").param("id", id).update()
@@ -323,6 +351,37 @@ class ChatRepository(
             .param("request", aiRequestId)
             .param("worker", workerId)
             .update() == 1
+
+    /** Adds what a reply showed to the member's collection; a picture already there stays. */
+    fun collectImages(
+        accountId: UUID,
+        characterId: UUID,
+        urls: List<String>,
+    ) {
+        if (urls.isEmpty()) return
+        jdbc
+            .sql(
+                "INSERT INTO chat_collected_images (account_id, character_id, image_url) " +
+                    "SELECT :account, :character, unnest(:urls) ON CONFLICT DO NOTHING",
+            ).param("account", accountId)
+            .param("character", characterId)
+            .param("urls", urls.toTypedArray())
+            .update()
+    }
+
+    /** In the order they were collected. */
+    fun collectedImages(
+        accountId: UUID,
+        characterId: UUID,
+    ): List<String> =
+        jdbc
+            .sql(
+                "SELECT image_url FROM chat_collected_images WHERE account_id = :account AND character_id = :character " +
+                    "ORDER BY created_at, image_url",
+            ).param("account", accountId)
+            .param("character", characterId)
+            .query { rs, _ -> rs.getString("image_url")!! }
+            .list()
 
     /** Keeps the turn's reply in chat_replaced_replies, then puts [content] in its place. */
     fun replaceReply(

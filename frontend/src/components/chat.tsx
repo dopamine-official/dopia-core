@@ -18,9 +18,10 @@ import {
   type SceneImage,
   type ScenePart,
 } from "@/lib/scene-images";
+import { ModelPicker } from "./model-picker";
 import { Screen } from "./page";
 import { useMembersOnly, useSession } from "./providers";
-import { ErrorState, Icon, Loading, ProfileMenu } from "./ui";
+import { ErrorState, Icon, Loading, Modal, ProfileMenu } from "./ui";
 import { type RecentChat } from "./recent-chats";
 import { ReportModal } from "./report";
 import { Sidebar, useSidebar } from "./sidebar";
@@ -39,6 +40,13 @@ function readPending(key: string): Pending | null {
   return null;
 }
 /** 1-based order of a user message among this room's saved user messages (TRACKING-PLAN 5-4). */
+// The count after the regenerating notice; nothing when the backend sent no counts.
+function attempts(data: { attempt?: number; max_attempts?: number }) {
+  return data.attempt && data.max_attempts
+    ? ` (${data.attempt}/${data.max_attempts})`
+    : "";
+}
+
 function turnIndex(room: Room | undefined, clientMessageId: string) {
   const users = (room?.messages ?? []).filter(
     (message) => message.role === "user" && message.turn_status !== "failed",
@@ -47,6 +55,126 @@ function turnIndex(room: Room | undefined, clientMessageId: string) {
     (message) => message.client_message_id === clientMessageId,
   );
   return found === -1 ? users.length + 1 : found + 1;
+}
+/**
+ * Asked once per room, before its first message: what the character calls the user.
+ * Closing it without a name starts the room with the account's nickname (CHAT web 2-2-2).
+ */
+function UserNameModal({
+  roomId,
+  characterId,
+  onSaved,
+}: {
+  roomId: string;
+  characterId: string;
+  onSaved: () => Promise<void>;
+}) {
+  const { t } = useSession();
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const ids = { room_id: roomId, character_id: characterId };
+  // The dialog opens in the modal's layout effect and takes the focus to its close button.
+  useEffect(() => input.current?.focus(), []);
+  // Once per showing; React's dev double mount must not count it twice.
+  const viewed = useRef(false);
+  useEffect(() => {
+    if (viewed.current) return;
+    viewed.current = true;
+    track("user_name_modal_viewed", "chat_room", {
+      room_id: roomId,
+      character_id: characterId,
+    });
+  }, [roomId, characterId]);
+  /** `typed` null: no name was given, so the server saves the nickname. */
+  async function save(typed: string | null) {
+    if (busy) return;
+    setBusy(true);
+    setFailed(false);
+    try {
+      await request(`/chats/${roomId}/user-name`, {
+        method: "PUT",
+        body: JSON.stringify(typed === null ? {} : { user_name: typed }),
+      });
+      track("user_name_saved", "chat_room", {
+        ...ids,
+        used_nickname: typed === null,
+      });
+    } catch (error) {
+      // Named meanwhile (another tab) or gone: the room read that follows settles both.
+      const settled =
+        error instanceof ApiError &&
+        (error.code === "user_name_already_set" ||
+          [401, 403, 404].includes(error.status));
+      if (!settled) {
+        track("user_name_save_failed", "chat_room", {
+          ...ids,
+          code: errorCode(error),
+        });
+        setBusy(false);
+        setFailed(true);
+        return;
+      }
+    }
+    // Stays up only if the room read fails; unlocked so another press reads the room again.
+    await onSaved();
+    setBusy(false);
+  }
+  const typed = name.trim();
+  return (
+    <Modal
+      className="user_name_modal"
+      title={t("chat.user_name.title")}
+      onClose={(reason) => {
+        if (busy) return;
+        track("user_name_modal_closed", "chat_room", {
+          ...ids,
+          method: reason === "outside" ? "backdrop" : reason,
+        });
+        void save(null);
+      }}
+    >
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!typed || busy) return;
+          track("user_name_submit_clicked", "chat_room", {
+            ...ids,
+            name_length: [...typed].length,
+          });
+          void save(typed);
+        }}
+      >
+        <label className="field">
+          <input
+            ref={input}
+            aria-label={t("chat.user_name.title")}
+            autoComplete="off"
+            maxLength={20}
+            value={name}
+            disabled={busy}
+            onChange={(event) => setName(event.target.value)}
+            onKeyDown={(event) => {
+              // Enter that ends a Korean composition is not a submit.
+              if (event.key === "Enter" && event.nativeEvent.isComposing)
+                event.preventDefault();
+            }}
+          />
+        </label>
+        {failed && (
+          <p className="inline_error" role="alert">
+            {t("chat.user_name.failed")}
+          </p>
+        )}
+        <div className="modal_actions">
+          <button className="button primary" disabled={busy || !typed}>
+            {t("chat.user_name.start")}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
 }
 export function Chat({ roomId }: { roomId: string }) {
   // Chat is for members: a guest goes to the login modal over home and comes back here.
@@ -74,11 +202,16 @@ function ChatRoom({ roomId }: { roomId: string }) {
   const [draft, setDraft] = useState(saved.draft);
   const [pending, setPending] = useState<Pending | null>(saved.pending);
   const [partial, setPartial] = useState("");
+  // The id of the user message the arriving reply answers: it settles which picture of a
+  // bundle the reply shows, as it does on the server (lib/scene-images.ts).
+  const [seed, setSeed] = useState("");
   // The model refused and the reply is being asked for again; told only on a live stream.
-  const [regenerating, setRegenerating] = useState(false);
+  // false while not regenerating; otherwise what follows the notice, e.g. " (2/3)".
+  const [regenerating, setRegenerating] = useState<string | false>(false);
   const [error, setError] = useState("");
   // The last reply is being generated again at this member's request; it is hidden meanwhile.
   const [redoing, setRedoing] = useState(false);
+  const [picking, setPicking] = useState(false);
   const [reporting, setReporting] = useState(false);
   const [atBottom, setAtBottom] = useState(true);
   const pendingRef = useRef<Pending | null>(saved.pending);
@@ -102,6 +235,18 @@ function ChatRoom({ roomId }: { roomId: string }) {
     refetchInterval: (query) =>
       query.state.data?.generating || pendingRef.current ? 600 : false,
   });
+  // Turned off by an admin: nothing is sent until the member picks another model.
+  const modelOff = result.data?.model?.enabled === false;
+  // Once the room has its name, typing can begin: the modal no longer holds the focus.
+  const unnamed = result.data?.user_name === null;
+  const asked = useRef(false);
+  useEffect(() => {
+    if (unnamed) asked.current = true;
+    else if (asked.current) {
+      asked.current = false;
+      textarea.current?.focus();
+    }
+  }, [unnamed]);
   /** Sent once however the room turns out gone: first read, a later refetch, or a send. */
   const recordRedirect = useCallback(
     (code: string) => {
@@ -147,6 +292,8 @@ function ChatRoom({ roomId }: { roomId: string }) {
       setError(message);
     }
     void query.invalidateQueries({ queryKey: ["recent"] });
+    // A reply may have shown a new picture: read while in sight, else when next shown.
+    void query.invalidateQueries({ queryKey: ["collection"] });
   }
   useEffect(() => {
     disposed.current = false;
@@ -219,9 +366,33 @@ function ChatRoom({ roomId }: { roomId: string }) {
       firstScroll.current = false;
     }
   }, [result.data, partial, pending]);
+  /** The room generates with another model from its next reply (CHAT web 4-1-6). */
+  async function pickModel(id: string) {
+    const room = result.data;
+    if (picking || !room?.model) return;
+    setPicking(true);
+    try {
+      await request(`/chats/${roomId}/model`, {
+        method: "PUT",
+        body: JSON.stringify({ model_id: id }),
+      });
+      track("chat_model_changed", "chat_room", {
+        room_id: roomId,
+        character_id: room.character.id,
+        from_model_id: room.model.id,
+        to_model_id: id,
+      });
+    } catch (error) {
+      notice(t(errorMessageKey(error)));
+    }
+    // Read again either way: a refused pick means the list on screen is out of date.
+    await query.invalidateQueries({ queryKey: key });
+    if (!disposed.current) setPicking(false);
+  }
   async function send(method: "button" | "enter") {
     const content = draftRef.current.trim();
     if (
+      modelOff ||
       !content ||
       content.length > 4000 ||
       sending.current ||
@@ -265,11 +436,13 @@ function ChatRoom({ roomId }: { roomId: string }) {
           pendingRef.current?.client_message_id !== current.client_message_id
         )
           return;
-        if (event.event === "accepted")
+        if (event.event === "accepted") {
+          setSeed(event.data.user_message_id);
           void query.invalidateQueries({
             queryKey: ["room", account.account_id, roomId],
           });
-        else if (event.event === "retrying") setRegenerating(true);
+        } else if (event.event === "retrying")
+          setRegenerating(attempts(event.data));
         else if (event.event === "token") {
           setRegenerating(false);
           setPartial((value) => value + event.data.text);
@@ -362,7 +535,9 @@ function ChatRoom({ roomId }: { roomId: string }) {
       });
       await readStream(response, (event) => {
         if (disposed.current) return;
-        if (event.event === "retrying") setRegenerating(true);
+        if (event.event === "accepted") setSeed(event.data.user_message_id);
+        else if (event.event === "retrying")
+          setRegenerating(attempts(event.data));
         else if (event.event === "token") {
           setRegenerating(false);
           setPartial((value) => value + event.data.text);
@@ -373,7 +548,11 @@ function ChatRoom({ roomId }: { roomId: string }) {
       if (disposed.current || abort.signal.aborted) return;
       failure =
         error instanceof ApiError &&
-        ["generation_in_progress", "insufficient_credits"].includes(error.code)
+        [
+          "generation_in_progress",
+          "insufficient_credits",
+          "model_disabled",
+        ].includes(error.code)
           ? errorMessageKey(error)
           : "chat.regenerate_failed";
     }
@@ -390,6 +569,7 @@ function ChatRoom({ roomId }: { roomId: string }) {
     setPartial("");
     setError(failure);
     void query.invalidateQueries({ queryKey: ["recent"] });
+    void query.invalidateQueries({ queryKey: ["collection"] });
     void query.invalidateQueries({ queryKey: ["credits"] });
   }
   /** Marks a reply good or bad; the same mark again takes it back. */
@@ -483,6 +663,8 @@ function ChatRoom({ roomId }: { roomId: string }) {
   const streamingParts = splitSceneImages(
     holdBackSceneImage(visibleWhileStreaming(partial)),
     sceneImages,
+    false,
+    seed,
   );
   // A picture gets its height only once it loads, after the scroll effect has run.
   const keepBottom = () => {
@@ -524,6 +706,17 @@ function ChatRoom({ roomId }: { roomId: string }) {
           <ProfileMenu />
         </div>
       </header>
+      {unnamed && result.data && (
+        <UserNameModal
+          roomId={roomId}
+          characterId={result.data.character.id}
+          onSaved={() => {
+            // The room joins the recent list only once it has its first message.
+            void query.invalidateQueries({ queryKey: ["recent"] });
+            return query.invalidateQueries({ queryKey: key });
+          }}
+        />
+      )}
       {reporting && result.data && (
         <ReportModal
           characterId={result.data.character.id}
@@ -533,8 +726,16 @@ function ChatRoom({ roomId }: { roomId: string }) {
         />
       )}
       <Sidebar
+        key={roomId}
         state={sidebar}
         currentId={roomId}
+        collection={
+          result.data
+            ? result.data.character.images.length
+              ? "show"
+              : "none"
+            : "loading"
+        }
         onDeleted={leaveDeletedRoom}
         drawerTitle={
           <Link
@@ -629,7 +830,9 @@ function ChatRoom({ roomId }: { roomId: string }) {
                   </div>
                 ) : generating && !hasPendingReply ? (
                   <div className="typing" role="status">
-                    {t(regenerating ? "chat.regenerating" : "chat.generating")}
+                    {regenerating === false
+                      ? t("chat.generating")
+                      : t("chat.regenerating") + regenerating}
                     <span className="typing_dots" aria-hidden="true">
                       <span />
                       <span />
@@ -709,11 +912,20 @@ function ChatRoom({ roomId }: { roomId: string }) {
               limit: new Intl.NumberFormat(locale).format(4000),
             })}
           </span>
+          {result.data?.model && (
+            <ModelPicker
+              model={result.data.model}
+              models={result.data.models}
+              busy={picking}
+              onPick={(id) => void pickModel(id)}
+            />
+          )}
           <button
             className="send_button"
             type="submit"
             aria-label={t("chat.send")}
             disabled={
+              modelOff ||
               generating ||
               !draft.trim() ||
               draft.length > 4000 ||
@@ -724,9 +936,9 @@ function ChatRoom({ roomId }: { roomId: string }) {
             <Icon name="send" />
           </button>
         </div>
-        {error && (
+        {(modelOff || error) && (
           <p className="inline_error" role="alert">
-            {t(error)}
+            {t(modelOff ? "chat.model.disabled" : error)}
           </p>
         )}
       </form>

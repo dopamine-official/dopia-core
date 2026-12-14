@@ -13,25 +13,36 @@ class SceneImagesTest {
     fun `a name becomes the picture's address when the reply is saved`() {
         assertEquals(
             "{{img::/files/a.webp}}\n*She waves.*\n{{img::/files/b.webp}}\nYou came.",
-            SceneImages.toStored("{{img::hallway}}\n*She waves.*\n{{ IMG:Smile }}\nYou came.", images),
+            SceneImages.toStored("{{img::hallway}}\n*She waves.*\n{{ IMG:Smile }}\nYou came.", images, "seed"),
         )
-        assertEquals("You came.", SceneImages.toStored("You came.", images))
+        assertEquals("You came.", SceneImages.toStored("You came.", images, "seed"))
     }
 
     @Test
     fun `a name the character does not have and a repeated picture are taken out`() {
         assertEquals(
             "{{img::/files/a.webp}}\none\ntwo\nthree",
-            SceneImages.toStored("{{img::hallway}}\none\n{{img::rooftop}}\ntwo\n{{img::hallway}}\nthree", images),
+            SceneImages.toStored("{{img::hallway}}\none\n{{img::rooftop}}\ntwo\n{{img::hallway}}\nthree", images, "seed"),
         )
         // An address is kept only when it is one of this character's.
         assertEquals(
             "{{img::/files/a.webp}}\none",
-            SceneImages.toStored("{{img::/files/a.webp}}\n{{img::https://else/x.png}}\none", images),
+            SceneImages.toStored("{{img::/files/a.webp}}\n{{img::https://else/x.png}}\none", images, "seed"),
         )
         // Nothing left to save: the reply stays as written.
-        assertEquals("{{img::rooftop}}", SceneImages.toStored("{{img::rooftop}}", images))
-        assertEquals("one", SceneImages.toStored("{{img::hallway}}\none", emptyList()))
+        assertEquals("{{img::rooftop}}", SceneImages.toStored("{{img::rooftop}}", images, "seed"))
+        assertEquals("one", SceneImages.toStored("{{img::hallway}}\none", emptyList(), "seed"))
+    }
+
+    @Test
+    fun `a bundle shows one of its pictures, the same one for the same user message`() {
+        val bundle = listOf("a", "b", "c").map { ChatImage("smile", "she smiles", "/files/$it.webp") }
+        // "m1" adds up to 158 and "smile" to 538: 696 % 3 is 0, and one more is 1.
+        assertEquals("{{img::/files/a.webp}}", SceneImages.toStored("{{img::Smile}}", bundle, "m1"))
+        assertEquals("{{img::/files/b.webp}}", SceneImages.toStored("{{img::smile}}", bundle, "m2"))
+        // A second tag for the bundle is taken out, whichever picture it would show.
+        assertEquals("{{img::/files/a.webp}}\none", SceneImages.toStored("{{img::smile}}\none\n{{img::/files/c.webp}}", bundle, "m1"))
+        assertEquals("{{img::smile}}\none", SceneImages.toAi("{{img::/files/c.webp}}\none", bundle))
     }
 
     @Test

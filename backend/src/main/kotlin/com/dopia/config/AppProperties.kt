@@ -19,7 +19,14 @@ data class AppProperties(
     val posthog: PostHog = PostHog(),
     val character: Character = Character(),
     val credits: Credits = Credits(),
+    val admin: Admin = Admin(),
 ) {
+    /** CHAT 6-3. */
+    data class Admin(
+        /** Accounts that may change the chat models; see Admins. */
+        val accountIds: String = "",
+    )
+
     data class Cookie(
         val secure: Boolean = true,
         val domain: String = "",
@@ -52,7 +59,7 @@ data class AppProperties(
     data class Ai(
         val mode: String = "stub",
         val baseUrl: String = "http://127.0.0.1:8100",
-        val timeout: Duration = Duration.ofSeconds(90),
+        val timeout: Duration = Duration.ofSeconds(100),
     )
 
     data class Turns(
@@ -90,8 +97,6 @@ data class AppProperties(
         val attendance: Int = 100,
         /** Days a free grant lasts. */
         val freeValidDays: Int = 30,
-        /** Credits one reply costs; 0 charges nothing. */
-        val perTurn: Int = 20,
     )
 
     data class Home(

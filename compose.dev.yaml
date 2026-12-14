@@ -53,6 +53,7 @@ services:
       - LOGIN_STATE_KEY=${LOGIN_STATE_KEY:?}
       - DEV_POSTHOG_API_KEY
       - POSTHOG_HOST
+      - ADMIN_ACCOUNT_IDS
     volumes:
       - photos:/data/photos
     depends_on:

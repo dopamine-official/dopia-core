@@ -46,12 +46,15 @@ class HistoryItem(BaseModel):
 class ChatGeneration(BaseModel):
     model_config = ConfigDict(extra="ignore")
     locale: StrictStr
+    model: StrictStr | None = None  # a name under `models` in the model config; none: by is_adult
 
 
 class ChatTurnRequest(BaseModel):
     model_config = ConfigDict(extra="ignore")
     character: Character
     prologue: StrictStr | None = None
+    # What the user's character is called in this room; a room made before rooms had one sends none.
+    user_name: StrictStr | None = None
     history: list[HistoryItem] = []
     summary: StrictStr | None = None
     user_input: StrictStr

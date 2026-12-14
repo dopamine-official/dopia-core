@@ -65,6 +65,8 @@ export const messageSchema = z.object({
 export type Message = z.infer<typeof messageSchema>;
 export const roomSchema = z.object({
   room_id: z.string(),
+  // What the character calls the user here. Null until saved: the room asks for it then.
+  user_name: z.string().nullable().default(null),
   // `images` are the pictures a reply's {{img::name}} tags stand for (lib/scene-images.ts).
   character: characterSchema.extend({
     images: z
@@ -73,8 +75,44 @@ export const roomSchema = z.object({
   }),
   messages: z.array(messageSchema),
   generating: z.boolean(),
+  // The model this room generates with. Turned off, the room cannot send until another is picked.
+  model: z
+    .object({
+      id: z.string(),
+      name: z.string(),
+      provider: z.string(),
+      enabled: z.boolean().default(true),
+    })
+    .optional(),
+  // Every model that is on, in the order the picker lists them.
+  models: z
+    .array(
+      z.object({
+        id: z.string(),
+        name: z.string(),
+        provider: z.string(),
+        credits_per_turn: z.number(),
+      }),
+    )
+    .default([]),
 });
 export type Room = z.infer<typeof roomSchema>;
+// A slot with no address is a picture not collected yet (CHAT 4-2-12).
+export const collectionSchema = z.object({
+  images: z.array(z.object({ image_url: z.string().nullable() })),
+});
+const adminModelSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  provider: z.string(),
+  credits_per_turn: z.number(),
+  enabled: z.boolean(),
+  is_default: z.boolean(),
+});
+export type AdminModel = z.infer<typeof adminModelSchema>;
+export const adminModelsSchema = z.object({
+  models: z.array(adminModelSchema),
+});
 export const recentSchema = z.object({
   chats: z.array(
     z.object({
@@ -105,14 +143,24 @@ export const myCharactersSchema = z.object({
 export type MyCharacter = z.infer<
   typeof myCharactersSchema
 >["characters"][number];
+/**
+ * A situation image. Pictures with one name are a bundle: they share the name and the
+ * description, and a reply that names the bundle shows one of them. A picture with no name is
+ * in the gallery only (CHARACTER web 4-1-11).
+ */
 export const characterImageSchema = z.object({
   id: z.string(),
-  name: z.string(),
+  name: z.string().nullable(),
   description: z.string(),
   image_url: z.string(),
   position: z.number(),
 });
 export type CharacterImage = z.infer<typeof characterImageSchema>;
+/** A bundle after its name or description was changed. */
+export const characterBundleSchema = z.object({
+  name: z.string(),
+  description: z.string(),
+});
 /** A creator's own character, as the creation screen loads and saves it (CHARACTER web 4-1-7). */
 export const characterDetailSchema = z.object({
   id: z.string(),

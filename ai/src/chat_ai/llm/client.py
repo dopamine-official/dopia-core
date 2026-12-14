@@ -53,6 +53,9 @@ class LlmClient:
             if route.provider not in adapters:
                 raise ValueError(f"route {route.name} names provider {route.provider} with no adapter")
 
+    def has(self, route_name: str) -> bool:
+        return route_name in self._routes
+
     def resolve(self, route_name: str) -> tuple[Route, Adapter]:
         route = self._routes[route_name]
         return route, self._adapters[route.provider]

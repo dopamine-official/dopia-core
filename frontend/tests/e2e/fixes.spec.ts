@@ -60,9 +60,10 @@ test("all cards lock during opening and recent navigation supersedes a late resp
   await page
     .getByRole("button", { name: "겨울 대화 시작", exact: true })
     .click();
+  // Enabled once the room has its user name: only then is the room in the recent list.
   await expect(
     page.getByRole("textbox", { name: "메시지", exact: true }),
-  ).toBeVisible();
+  ).toBeEnabled();
   const originalRoom = page.url();
   await home(page);
   await page.evaluate(() => {

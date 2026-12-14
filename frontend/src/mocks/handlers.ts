@@ -303,16 +303,12 @@ export const handlers = [
     guarded(async (req) => {
       // Like the server: who may chat is checked before the body.
       await run(req, (state) => engine.chatter(state));
-      const { character_id } = z
-        .object({ character_id: z.uuid() })
+      const { character_id, new_room } = z
+        .object({ character_id: z.uuid(), new_room: z.boolean().optional() })
         .parse(await req.json());
       return json(
         await run(req, (state) =>
-          engine.openRoom(
-            state,
-            character_id,
-            resolveLocale(req.headers.get("X-Locale")),
-          ),
+          engine.openRoom(state, character_id, new_room),
         ),
       );
     }),
@@ -349,6 +345,16 @@ export const handlers = [
       ),
     ),
   ),
+  http.get(
+    "/api/v1/chats/:room_id/collection",
+    guarded(async (req, params) =>
+      json(
+        await run(req, (state) =>
+          engine.collection(state, String(params.room_id)),
+        ),
+      ),
+    ),
+  ),
   http.post(
     "/api/v1/characters/:character_id/reports",
     guarded(async (req, params) =>
@@ -358,6 +364,58 @@ export const handlers = [
         ),
       ),
     ),
+  ),
+  http.put(
+    "/api/v1/chats/:room_id/model",
+    guarded(async (req, params) => {
+      const { model_id } = z
+        .object({ model_id: z.string() })
+        .parse(await req.json());
+      await run(req, (state) =>
+        engine.setRoomModel(state, String(params.room_id), model_id),
+      );
+      return new HttpResponse(null, { status: 204 });
+    }),
+  ),
+  http.get(
+    "/api/v1/admin/chat-models",
+    guarded(async (req) =>
+      HttpResponse.json(await run(req, (state) => engine.adminModels(state))),
+    ),
+  ),
+  http.patch(
+    "/api/v1/admin/chat-models/:model_id",
+    guarded(async (req, params) => {
+      const input = z
+        .object({
+          name: z.string().optional(),
+          credits_per_turn: z.number().optional(),
+          enabled: z.boolean().optional(),
+          is_default: z.boolean().optional(),
+        })
+        .parse(await req.json());
+      await run(req, (state) =>
+        engine.updateAdminModel(state, String(params.model_id), input),
+      );
+      return new HttpResponse(null, { status: 204 });
+    }),
+  ),
+  http.put(
+    "/api/v1/chats/:room_id/user-name",
+    guarded(async (req, params) => {
+      const { user_name } = z
+        .object({ user_name: z.string().nullish() })
+        .parse(await req.json());
+      await run(req, (state) =>
+        engine.saveUserName(
+          state,
+          String(params.room_id),
+          user_name ?? null,
+          resolveLocale(req.headers.get("X-Locale")),
+        ),
+      );
+      return new HttpResponse(null, { status: 204 });
+    }),
   ),
   http.delete(
     "/api/v1/chats/:room_id",
@@ -496,19 +554,18 @@ export const handlers = [
     "/api/v1/characters/:character_id/images",
     guarded(async (req, params) => {
       const form = await req.formData();
-      const text = (key: string) => {
-        const value = form.get(key);
-        return typeof value === "string" ? value : undefined;
-      };
-      const input = { name: text("name"), description: text("description") };
+      const position = form.get("position");
       const characterId = String(params.character_id);
       await run(req, (state) => {
-        engine.checkImage(state, characterId, input);
+        engine.checkImage(state, characterId);
       });
       const image_url = await pictureUrl(form.get("file"), "file", true);
       return json(
         await run(req, (state) =>
-          engine.addImage(state, characterId, { ...input, image_url }),
+          engine.addImage(state, characterId, {
+            position: typeof position === "string" ? position : undefined,
+            image_url,
+          }),
         ),
       );
     }),
@@ -518,7 +575,7 @@ export const handlers = [
     guarded(async (req, params) => {
       const input = z
         .object({
-          name: z.string().optional(),
+          name: z.string().nullable(),
           description: z.string().optional(),
         })
         .parse(await req.json());
@@ -528,6 +585,27 @@ export const handlers = [
             state,
             String(params.character_id),
             String(params.image_id),
+            input,
+          ),
+        ),
+      );
+    }),
+  ),
+  http.patch(
+    "/api/v1/characters/:character_id/image-bundles/:name",
+    guarded(async (req, params) => {
+      const input = z
+        .object({
+          name: z.string().optional(),
+          description: z.string().optional(),
+        })
+        .parse(await req.json());
+      return json(
+        await run(req, (state) =>
+          engine.updateBundle(
+            state,
+            String(params.character_id),
+            String(params.name),
             input,
           ),
         ),

@@ -177,7 +177,11 @@ class CharacterService(
         val seen = if (row.approved && row.creatorId == requesterId) row.with(repository.revision(row.id)) else row
         // While the creator changes a public character's images, everyone else gets the copies.
         val publicCopy = row.hasImageRevision && row.creatorId != requesterId
-        val images = repository.images(row.id, publicCopy).map { ChatImage(it.name, it.description, it.imageUrl) }
+        // Only the pictures in a bundle: one with no name is never shown in a chat.
+        val images =
+            repository.images(row.id, publicCopy).mapNotNull { image ->
+                image.name?.let { ChatImage(it, image.description, image.imageUrl) }
+            }
         return toChat(seen, locale, adultAllowed, requesterId).copy(images = images)
     }
 

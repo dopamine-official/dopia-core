@@ -59,7 +59,7 @@ app:
   ai:
     mode: ${AI_MODE:stub}
     base_url: ${AI_BASE_URL:http://127.0.0.1:8100}
-    timeout: ${AI_TIMEOUT:90s}
+    timeout: ${AI_TIMEOUT:100s}
   turns:
     max_concurrent: ${TURN_MAX_CONCURRENT:64}
     heartbeat: 5s
@@ -73,7 +73,8 @@ app:
     signup: ${CREDITS_SIGNUP:1000}
     attendance: ${CREDITS_ATTENDANCE:100}
     free_valid_days: ${CREDITS_FREE_VALID_DAYS:30}
-    per_turn: ${CREDITS_PER_TURN:20}
+  admin:
+    account_ids: ${ADMIN_ACCOUNT_IDS:}
   posthog:
     # Same variables as chat-ai. A deployment sets only its own key; with both set (a local
     # .env.local) the dev key wins. Without a key nothing is sent.

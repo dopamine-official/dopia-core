@@ -105,7 +105,8 @@ async def test_err_02_real_config_loads_with_key(monkeypatch: pytest.MonkeyPatch
     # Whatever config/models.yaml names: changing a model or a provider there needs no edit here.
     monkeypatch.delenv("MODELS_CONFIG_PATH", raising=False)
     raw = yaml.safe_load((ROOT_DIR / "config" / "models.yaml").read_text(encoding="utf-8"))
-    providers = {route["provider"] for route in raw["routes"].values()}
+    entries = {**raw["models"], **raw["routes"]}
+    providers = {entry["provider"] for entry in entries.values()}
     for provider in providers:
         monkeypatch.delenv(f"DEV_{provider.upper()}_API_KEY", raising=False)
         monkeypatch.setenv(f"PROD_{provider.upper()}_API_KEY", "prod-key")
@@ -115,7 +116,8 @@ async def test_err_02_real_config_loads_with_key(monkeypatch: pytest.MonkeyPatch
         monkeypatch.setenv(f"DEV_{provider.upper()}_API_KEY", "dev-key")
     settings = load_settings(env_file=tmp_path / "none.env")
     assert settings.provider_api_keys == dict.fromkeys(providers, "dev-key")
-    assert set(settings.routes) == {"chat_general", "chat_adult", "compact"}
+    # The three routes, and every model a request may name.
+    assert set(settings.routes) == set(entries)
     # Every provider it names has an adapter that accepts its params.
     adapters = build_adapters(settings)
     assert set(adapters) == providers
@@ -172,7 +174,7 @@ async def test_err_04_trace_records_fields_and_no_prompt_text_in_logs(harness_fa
     assert chat.outcome == "completed" and chat.duration_ms is not None and chat.first_token_at is not None
     assert chat.distinct_id == "acct-1" and chat.metadata["model_route"] == "general"
     assert chat.stop_reason is not None
-    assert comp.name == "chat_compact" and comp.outcome == "completed" and comp.prompt_version == "compact_v3"
+    assert comp.name == "chat_compact" and comp.outcome == "completed" and comp.prompt_version == "compact_v4"
     joined = "\n".join(caplog.messages)
     assert "trace-1" in joined and "trace-2" in joined
     assert "bookshop" not in joined and "hello" not in joined

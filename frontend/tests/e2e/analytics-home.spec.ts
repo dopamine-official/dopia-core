@@ -797,7 +797,7 @@ const POLICIES = {
   terms_of_service: "이용약관",
   privacy_policy: "개인정보처리방침",
   youth_protection_policy: "청소년 보호정책",
-  character_creation_policy: "캐릭터 생성 정책",
+  character_creation_policy: "콘텐츠 정책",
 };
 const policy = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });

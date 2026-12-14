@@ -1,7 +1,9 @@
 import { type Page } from "@playwright/test";
-import { type Captured, expect, sent, settle, test } from "./fixtures";
+import { expect, fires, sent, silent, test } from "./fixtures";
+import { installStubs } from "./stubs";
 
-// TRACKING-PLAN 4: login modal events. e2e logs in through the mock API, which answers at
+// TRACKING-PLAN 5: login modal events, one test per event: a test that passes proves its
+// event (TRACKING 2-TEST-CASE). e2e logs in through the mock API, which answers at
 // once; the provider round trip is played by the note the modal leaves before leaving
 // (src/lib/login.ts) and the URL the server returns to.
 
@@ -11,8 +13,6 @@ async function home(page: Page) {
     page.getByRole("heading", { name: "오리지널", exact: true }),
   ).toBeVisible();
 }
-const count = (events: Captured[], event: string) =>
-  events.filter((item) => item.event === event).length;
 const dialog = (page: Page) => page.getByRole("dialog");
 const headerLogin = (page: Page) =>
   page
@@ -32,140 +32,209 @@ const leaveNote = (
     );
   }, note);
 
-test("login button: shown, closed three ways, then a login", async ({
-  page,
-  analytics,
-}) => {
+const H = { page: "home" };
+const profileButton = (page: Page) =>
+  page.getByRole("button", { name: "내 프로필", exact: true });
+
+test("login_modal_viewed", async ({ page, analytics }) => {
+  test.setTimeout(120_000);
+  const viewed = (trigger: string, action: () => Promise<unknown>) =>
+    fires(
+      page,
+      analytics,
+      "login_modal_viewed",
+      { ...H, trigger, is_member: false },
+      async () => {
+        await action();
+        await expect(google(page)).toBeVisible();
+      },
+    );
   await home(page);
-  await headerLogin(page).click();
-  await sent(analytics, "login_modal_viewed", {
-    trigger: "login_button",
-    page: "home",
-  });
+  await viewed("login_button", () => headerLogin(page).click());
   await page.keyboard.press("Escape");
-  await sent(analytics, "login_modal_closed", {
-    trigger: "login_button",
-    method: "escape",
-  });
-  await headerLogin(page).click();
-  await dialog(page).getByRole("button", { name: "닫기" }).click();
-  await sent(analytics, "login_modal_closed", { method: "button" });
-  await headerLogin(page).click();
-  await page.mouse.click(4, 4);
-  await expect(dialog(page)).toHaveCount(0);
-  await sent(analytics, "login_modal_closed", { method: "outside" });
-
-  await headerLogin(page).click();
-  await google(page).click();
-  await sent(analytics, "login_provider_clicked", {
-    provider: "google",
-    trigger: "login_button",
-    page: "home",
-  });
-  const succeeded = await sent(analytics, "login_succeeded", {
-    provider: "google",
-    trigger: "login_button",
-  });
-  // Recorded as the member the guest just became.
-  expect(succeeded.properties.is_member).toBe(true);
-  await settle(page);
-  expect(count(analytics, "login_modal_viewed")).toBe(4);
-  expect(count(analytics, "login_modal_closed")).toBe(3);
-});
-
-test("SAFE toggle and a guest's card click open the modal with their trigger", async ({
-  page,
-  analytics,
-}) => {
-  await home(page);
-  await page.getByRole("switch", { name: "세이프 모드", exact: true }).click();
-  await sent(analytics, "login_modal_viewed", {
-    trigger: "safe_toggle",
-    page: "home",
-  });
+  await viewed("safe_toggle", () =>
+    page.getByRole("switch", { name: "세이프 모드", exact: true }).click(),
+  );
   await page.keyboard.press("Escape");
-  await sent(analytics, "login_modal_closed", { trigger: "safe_toggle" });
-
-  await page
-    .getByRole("button", { name: "겨울 대화 시작", exact: true })
-    .click();
-  await sent(analytics, "login_modal_viewed", {
-    trigger: "chat_open",
-    page: "home",
-  });
+  await viewed("chat_open", () =>
+    page.getByRole("button", { name: "겨울 대화 시작", exact: true }).click(),
+  );
   await expect(page).toHaveURL("/");
-});
+  // A members-only screen sends a guest home with the modal open.
+  await viewed("members_only", () => page.goto("/me"));
 
-test("a guest on a members-only screen", async ({ page, analytics }) => {
-  await page.goto("/me");
-  await expect(google(page)).toBeVisible();
-  await sent(analytics, "login_modal_viewed", { trigger: "members_only" });
-  await settle(page);
-  expect(count(analytics, "login_modal_viewed")).toBe(1);
-});
-
-test("coming back from the provider: failed, cancelled, succeeded", async ({
-  page,
-  analytics,
-}) => {
-  await home(page);
-  await leaveNote(page, {
-    provider: "google",
-    trigger: "safe_toggle",
-    page: "chat_room",
-  });
-  await page.goto("/?login=1&error=login_failed");
+  // Back from the provider with a failure.
+  await leaveNote(page, { provider: "google", trigger: "safe_toggle" });
+  await viewed("login_failed", () => page.goto("/?login=1&error=login_failed"));
   await expect(dialog(page).getByRole("alert")).toBeVisible();
-  await sent(analytics, "login_modal_viewed", {
-    trigger: "login_failed",
-    page: "home",
-  });
-  // On the screen the modal was opened from, not the one it reopened on.
-  await sent(analytics, "login_failed", {
-    provider: "google",
-    trigger: "safe_toggle",
-    page: "chat_room",
-  });
-
   // Cancelled from My Page: the server returns there, which sends a guest on to home.
   await leaveNote(page, { provider: "google", trigger: "members_only" });
-  await page.goto("/me?login=1");
-  await expect(google(page)).toBeVisible();
+  await viewed("login_cancelled", () => page.goto("/me?login=1"));
   await expect(page).toHaveURL(/\/$/);
-  await sent(analytics, "login_modal_viewed", {
-    trigger: "login_cancelled",
-    page: "home",
-  });
-
   // A note from long ago is not a round trip that just ended.
   await leaveNote(page, {
     provider: "google",
     trigger: "login_button",
     at: Date.now() - 60 * 60_000,
   });
-  await page.goto("/?login=1");
-  await expect(google(page)).toBeVisible();
-  await sent(analytics, "login_modal_viewed", { trigger: "members_only" });
+  await viewed("members_only", () => page.goto("/?login=1"));
+});
 
-  await google(page).click();
-  await sent(analytics, "login_succeeded", { trigger: "members_only" });
-  await leaveNote(page, { provider: "google", trigger: "login_button" });
-  await page.goto("/");
-  await sent(analytics, "login_succeeded", {
+test("login_provider_clicked", async ({ page, analytics }) => {
+  await home(page);
+  await page.getByRole("switch", { name: "세이프 모드", exact: true }).click();
+  await fires(
+    page,
+    analytics,
+    "login_provider_clicked",
+    { ...H, provider: "google", trigger: "safe_toggle", is_member: false },
+    () => google(page).click(),
+  );
+});
+
+test("login_succeeded", async ({ page, analytics }) => {
+  test.setTimeout(90_000);
+  await home(page);
+  await headerLogin(page).click();
+  // Recorded as the member the guest just became.
+  await fires(
+    page,
+    analytics,
+    "login_succeeded",
+    { ...H, provider: "google", trigger: "login_button", is_member: true },
+    () => google(page).click(),
+  );
+  await expect(profileButton(page)).toBeVisible();
+
+  // Back from the provider as a member: on the screen the modal was opened from, with the
+  // trigger noted before leaving.
+  await leaveNote(page, {
     provider: "google",
-    trigger: "login_button",
+    trigger: "chat_open",
+    page: "chat_room",
+  });
+  await fires(
+    page,
+    analytics,
+    "login_succeeded",
+    {
+      page: "chat_room",
+      provider: "google",
+      trigger: "chat_open",
+      is_member: true,
+    },
+    () => page.goto("/"),
+  );
+
+  // Opened on home for My Page, and the provider returns to My Page: recorded before that
+  // screen's view.
+  await leaveNote(page, {
+    provider: "google",
+    trigger: "members_only",
     page: "home",
   });
-  await settle(page);
-  expect(count(analytics, "login_failed")).toBe(1);
-  expect(
-    analytics.filter(
-      (item) =>
-        item.event === "login_modal_viewed" &&
-        item.properties.trigger === "login_cancelled",
-    ),
-  ).toHaveLength(1);
-  expect(count(analytics, "login_succeeded")).toBe(2);
+  await fires(
+    page,
+    analytics,
+    "login_succeeded",
+    { ...H, provider: "google", trigger: "members_only", is_member: true },
+    () => page.goto("/me"),
+  );
+  await sent(analytics, "me_viewed");
+  const order = analytics.map((item) => item.event);
+  expect(order.lastIndexOf("login_succeeded")).toBeLessThan(
+    order.lastIndexOf("me_viewed"),
+  );
+  // A note that names no screen: the screen the member came back to.
+  await leaveNote(page, { provider: "google", trigger: "login_button" });
+  await fires(
+    page,
+    analytics,
+    "login_succeeded",
+    { ...H, provider: "google", trigger: "login_button", is_member: true },
+    () => page.goto("/"),
+  );
+  // A member's ordinary visit is not a login.
+  await silent(page, analytics, "login_succeeded", async () => {
+    await page.goto("/");
+    await expect(
+      page.getByRole("heading", { name: "오리지널", exact: true }),
+    ).toBeVisible();
+  });
+});
+
+test("login_failed", async ({ page, analytics }) => {
+  await home(page);
+  await leaveNote(page, {
+    provider: "google",
+    trigger: "safe_toggle",
+    page: "chat_room",
+  });
+  // On the screen the modal was opened from, not the one it reopened on.
+  await fires(
+    page,
+    analytics,
+    "login_failed",
+    {
+      page: "chat_room",
+      provider: "google",
+      trigger: "safe_toggle",
+      is_member: false,
+    },
+    () => page.goto("/?login=1&error=login_failed"),
+  );
+  await expect(dialog(page).getByRole("alert")).toBeVisible();
+  // A note that names no screen: the screen the modal reopened on.
+  await leaveNote(page, { provider: "google", trigger: "chat_open" });
+  await fires(
+    page,
+    analytics,
+    "login_failed",
+    { ...H, provider: "google", trigger: "chat_open", is_member: false },
+    () => page.goto("/?login=1&error=login_failed"),
+  );
+  // A cancelled login is not a failure.
+  await leaveNote(page, { provider: "google", trigger: "login_button" });
+  await silent(page, analytics, "login_failed", async () => {
+    await page.goto("/?login=1");
+    await expect(google(page)).toBeVisible();
+  });
+});
+
+test("login_modal_closed", async ({ page, analytics }) => {
+  test.setTimeout(90_000);
+  await home(page);
+  const closes = {
+    escape: () => page.keyboard.press("Escape"),
+    button: () => dialog(page).getByRole("button", { name: "닫기" }).click(),
+    outside: () => page.mouse.click(4, 4),
+  };
+  for (const [method, close] of Object.entries(closes)) {
+    await headerLogin(page).click();
+    await fires(
+      page,
+      analytics,
+      "login_modal_closed",
+      { ...H, trigger: "login_button", method, is_member: false },
+      close,
+    );
+    await expect(dialog(page)).toHaveCount(0);
+  }
+  // The trigger is the one the modal was opened with.
+  await page.getByRole("switch", { name: "세이프 모드", exact: true }).click();
+  await fires(
+    page,
+    analytics,
+    "login_modal_closed",
+    { ...H, trigger: "safe_toggle", method: "escape", is_member: false },
+    () => page.keyboard.press("Escape"),
+  );
+  // A login closes the modal without counting as closed.
+  await headerLogin(page).click();
+  await silent(page, analytics, "login_modal_closed", async () => {
+    await google(page).click();
+    await expect(profileButton(page)).toBeVisible();
+  });
 });
 
 test("back from the provider page without finishing", async ({ page }) => {
@@ -188,29 +257,22 @@ test("back from the provider page without finishing", async ({ page }) => {
   await expect(google(page)).toBeEnabled();
 });
 
-test("a login that returns to My Page is recorded before the screen's view", async ({
+test("login_failed: the login request itself fails", async ({
   page,
   analytics,
 }) => {
+  await installStubs(page, [{ path: "/api/v1/mock/login", status: 503 }]);
   await home(page);
   await headerLogin(page).click();
-  await google(page).click();
-  await expect(
-    page.getByRole("button", { name: "내 프로필", exact: true }),
-  ).toBeVisible();
-  // Opened on home for My Page; the provider returns to My Page.
-  await leaveNote(page, {
-    provider: "google",
-    trigger: "members_only",
-    page: "home",
-  });
-  await page.goto("/me");
-  await sent(analytics, "login_succeeded", {
-    provider: "google",
-    page: "home",
-  });
-  await sent(analytics, "me_viewed");
-  const order = analytics.map((item) => item.event);
-  const succeeded = order.findLastIndex((event) => event === "login_succeeded");
-  expect(succeeded).toBeLessThan(order.lastIndexOf("me_viewed"));
+  await fires(
+    page,
+    analytics,
+    "login_failed",
+    { ...H, provider: "google", trigger: "login_button", is_member: false },
+    () => google(page).click(),
+  );
+  await expect(dialog(page).getByRole("alert")).toBeVisible();
+  expect(analytics.some((item) => item.event === "login_succeeded")).toBe(
+    false,
+  );
 });

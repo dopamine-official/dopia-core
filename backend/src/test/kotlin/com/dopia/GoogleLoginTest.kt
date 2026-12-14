@@ -237,13 +237,53 @@ class GoogleLoginTest(
 
         assertEquals(true, mapper.readTree(browser.get("/account/me").body()).get("is_guest").asBoolean())
         assertEquals(404, browser.get("/account/auth/github/start").statusCode())
+    }
 
-        // Server events under the guest that tried (TRACKING-PLAN 8-1-3, 8-1-4).
-        val recorded = events.forAccount(guest).asReversed()
+    private fun guest(browser: Browser): UUID =
+        UUID.fromString(mapper.readTree(browser.post("/account/guest", "").body()).get("account_id").asString())
+
+    private fun named(
+        account: UUID,
+        name: String,
+    ) = events.forAccount(account).filter { it.name == name }
+
+    /** One test per event (TRACKING 2-TEST-CASE): recorded under the guest that tried. */
+    @Test
+    fun `server_login_failed`() {
+        val browser = Browser()
+        val guest = guest(browser)
+        val start = browser.get("/account/auth/google/start?return_to=%2Fme")
+        browser.get("/account/auth/google/callback?code=good-code&state=other")
         assertEquals(
-            listOf("state_mismatch", "token_invalid"),
-            recorded.filter { it.name == "server_login_failed" }.map { it.properties["reason"] },
+            listOf(mapOf("provider" to "google", "reason" to "state_mismatch")),
+            named(guest, "server_login_failed").map { it.properties },
         )
-        assertEquals(1, recorded.count { it.name == "server_login_cancelled" && it.properties["provider"] == "google" })
+
+        val other = Browser()
+        val second = guest(other)
+        val restart = other.get("/account/auth/google/start?return_to=%2Fme")
+        other.get("/account/auth/google/callback?code=bad-code&state=${stateOf(restart.headers().firstValue("location").get())}")
+        assertEquals(
+            listOf(mapOf("provider" to "google", "reason" to "token_invalid")),
+            named(second, "server_login_failed").map { it.properties },
+        )
+        // A cancelled login is not a failure.
+        val third = Browser()
+        val cancelling = guest(third)
+        val again = third.get("/account/auth/google/start?return_to=%2Fme")
+        third.get("/account/auth/google/callback?error=access_denied&state=${stateOf(again.headers().firstValue("location").get())}")
+        assertTrue(named(cancelling, "server_login_failed").isEmpty())
+        assertEquals(302, start.statusCode())
+    }
+
+    @Test
+    fun `server_login_cancelled`() {
+        val browser = Browser()
+        val guest = guest(browser)
+        val start = browser.get("/account/auth/google/start?return_to=%2Fme")
+        assertTrue(named(guest, "server_login_cancelled").isEmpty())
+        browser.get("/account/auth/google/callback?error=access_denied&state=${stateOf(start.headers().firstValue("location").get())}")
+        assertEquals(listOf(mapOf("provider" to "google")), named(guest, "server_login_cancelled").map { it.properties })
+        assertTrue(named(guest, "server_login_failed").isEmpty())
     }
 }

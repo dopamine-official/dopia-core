@@ -51,7 +51,7 @@ curl http://127.0.0.1:8100/health
 운영과 같은 조립·호출 코드로 돌립니다. 입력 파일은 한 줄에 채팅 턴 요청 본문(5-2) 하나인 JSONL입니다.
 
 ```bash
-.venv/bin/chat-ai-eval datasets/cases.jsonl --out runs/$(date +%F).jsonl
+.venv/bin/chat-ai-eval cases.jsonl --out runs/$(date +%F).jsonl
 ```
 
 `runs/`는 git에 넣지 않습니다. 벤치마크 데이터와 지표는 스펙 6-4, 6-5를 채우면서 정합니다.

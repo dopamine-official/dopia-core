@@ -125,7 +125,8 @@ function HomeScreen() {
       const result = await api("/chats/open", openSchema, {
         method: "POST",
         signal: controller.signal,
-        body: JSON.stringify({ character_id: characterId }),
+        // A card starts a new chat each time; the ones before stay in recent chats (CHARACTER web 2-2).
+        body: JSON.stringify({ character_id: characterId, new_room: true }),
       });
       if (controller.signal.aborted) return;
       await query.invalidateQueries({ queryKey: ["recent"] });

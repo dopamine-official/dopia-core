@@ -203,6 +203,21 @@ class ChatRepository(
         jdbc.sql("UPDATE chat_rooms SET last_message_at = now() WHERE id = :id").param("id", id).update()
     }
 
+    /** The owner's rooms left before a user name, so before any message, other than [keep] (4-1-1). */
+    fun deleteUnnamedRooms(
+        owner: UUID,
+        keep: UUID,
+    ) {
+        jdbc
+            .sql(
+                "UPDATE chat_rooms r SET deleted_at = now() WHERE r.owner_account_id = :owner AND r.id <> :keep " +
+                    "AND r.deleted_at IS NULL AND r.user_name IS NULL " +
+                    "AND NOT EXISTS (SELECT 1 FROM chat_messages m WHERE m.room_id = r.id)",
+            ).param("owner", owner)
+            .param("keep", keep)
+            .update()
+    }
+
     fun deleteRoom(id: UUID) {
         jdbc.sql("UPDATE chat_rooms SET deleted_at = now() WHERE id = :id").param("id", id).update()
     }

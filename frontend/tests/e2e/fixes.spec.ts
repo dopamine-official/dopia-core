@@ -51,6 +51,27 @@ test("profile dialog restores focus and withdrawal returns home", async ({
   ).toBeVisible();
 });
 
+test("a card opens a new room each time and asks for it", async ({ page }) => {
+  await home(page);
+  await signIn(page);
+  const card = page.getByRole("button", {
+    name: "겨울 대화 시작",
+    exact: true,
+  });
+  const opened = page.waitForRequest(
+    (request) =>
+      request.url().endsWith("/chats/open") && request.method() === "POST",
+  );
+  await card.click();
+  expect((await opened).postDataJSON()).toMatchObject({ new_room: true });
+  await expect(page).toHaveURL(/\/chats\/[\da-f-]{36}$/);
+  const first = page.url();
+  await home(page);
+  await card.click();
+  await expect(page).toHaveURL(/\/chats\/[\da-f-]{36}$/);
+  expect(page.url()).not.toBe(first);
+});
+
 test("all cards lock during opening and recent navigation supersedes a late response", async ({
   page,
   isMobile,

@@ -83,6 +83,8 @@ data class AppProperties(
         val thumbnailMaxPx: Int = 1024,
         val imageMaxPx: Int = 2048,
         val imageMaxCount: Int = 100,
+        /** At most 15, the characters_prologue_images CHECK. */
+        val prologueImageMaxCount: Int = 5,
         /** Same value as the characters_adult_age CHECK. */
         val adultMinAge: Int = 20,
         /** Accounts that may make characters; see CharacterCreators. */

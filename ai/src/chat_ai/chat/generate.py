@@ -33,7 +33,11 @@ STATUS_WINDOW_RE = re.compile(r"<\s*status\s*>.*?<\s*/\s*status\s*>", re.IGNOREC
 STATUS_OPEN_RE = re.compile(r"<\s*status\s*>", re.IGNORECASE)
 # A name never holds a brace or a line break, so a tag left open cannot swallow the next one.
 # Same tolerance as the backend and the web: one colon, spaces and case do not matter.
-IMAGE_TAG_RE = re.compile(r"\{\{\s*img\s*::?\s*([^{}\n]*?)\s*\}\}", re.IGNORECASE)
+IMAGE_TAG_RE = re.compile(r"\[\s*img\s*::?\s*([^\[\]\n]*?)\s*\]", re.IGNORECASE)
+# A reply opens with image lines; a refusal is looked for in the text after them.
+LEADING_IMAGE_LINES_RE = re.compile(r"\A(?:\s*\[\s*img\s*:[^\[\]\n]*\][ \t]*(?:\n|\Z))+", re.IGNORECASE)
+# The start of an image line that has not arrived whole yet.
+OPENING_IMAGE_LINE_RE = re.compile(r"\A\[(?:\s*(?:i(?:m(?:g[^\n]*)?)?)?)?\Z", re.IGNORECASE)
 
 # A refused reply is asked for again from the same model, this many times at most.
 REFUSAL_RETRIES = 2
@@ -152,11 +156,11 @@ async def reply_stream(
 ) -> AsyncGenerator[StreamEvent | Retrying]:
     """The model's reply, asked for again when the model refuses.
 
-    The start of each reply is held back until it is clear it is not a refusal, so a refused reply
-    never reaches the user. A reply that opens with anything but a letter (an action, a quotation
-    mark) is passed on at once. Each refusal adds its opening words to `refusals` and, when another
-    try follows, yields Retrying. When the last try is refused as well, the refusal is raised as
-    provider_rejected.
+    The start of each reply, after its opening image lines, is held back until it is clear it is not
+    a refusal, so a refused reply never reaches the user. A reply that opens with anything but a
+    letter (an action, a quotation mark) is passed on at once. Each refusal adds its opening words
+    to `refusals` and, when another try follows, yields Retrying. When the last try is refused as
+    well, the refusal is raised as provider_rejected.
     """
     for attempt in range(REFUSAL_RETRIES + 1):
         held: list[TextChunk] | None = []  # None once the reply is being passed on
@@ -168,8 +172,12 @@ async def reply_stream(
                         continue
                     if isinstance(event, TextChunk):
                         held.append(event)
-                    head = "".join(chunk.text for chunk in held).lstrip()
-                    undecided = not head or (head[0].isalnum() and len(head) < REFUSAL_HEAD_CHARS)
+                    head = LEADING_IMAGE_LINES_RE.sub("", "".join(chunk.text for chunk in held).lstrip()).lstrip()
+                    undecided = (
+                        not head
+                        or OPENING_IMAGE_LINE_RE.match(head) is not None
+                        or (head[0].isalnum() and len(head) < REFUSAL_HEAD_CHARS)
+                    )
                     if isinstance(event, TextChunk) and undecided:
                         continue
                     if is_refusal(head):

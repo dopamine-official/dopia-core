@@ -22,7 +22,7 @@ data class AiCharacter(
     val images: List<AiImage> = emptyList(),
 )
 
-/** A situation image the reply may place with `{{img::name}}`; the file itself is not sent. */
+/** A situation image the reply may place with `[img:name]`; the file itself is not sent. */
 data class AiImage(
     val name: String,
     val description: String,

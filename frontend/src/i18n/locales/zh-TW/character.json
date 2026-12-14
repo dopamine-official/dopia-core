@@ -51,7 +51,8 @@
       "status_window_initial": "初始狀態值",
       "status_window_rules": "狀態欄規則（選填）",
       "is_adult": "成人角色",
-      "images": "情境圖片"
+      "images": "情境圖片",
+      "prologue_images": "開場圖片"
     },
     "hint": {
       "thumbnail": "顯示在列表、卡片與聊天室的代表圖片。1:1，4MB 以下",
@@ -66,7 +67,8 @@
       "status_window_format": "請照狀態欄要顯示的樣子填寫",
       "status_window_initial": "請依格式填寫對話開始時的數值。會顯示在第一則訊息下方，AI 會從這些數值接續",
       "status_window_rules": "請寫下數值何時、變化多少",
-      "is_adult": "開啟後只會顯示給完成成人驗證並開啟成人模式的會員"
+      "is_adult": "開啟後只會顯示給完成成人驗證並開啟成人模式的會員",
+      "prologue_images": "會依這個順序顯示在第一則訊息上方。拖曳或用方向鍵調整順序。最多 5 張，每張 4MB 以下"
     },
     "placeholder": {
       "name": "例：隔壁的她",
@@ -173,6 +175,10 @@
     "footer": {
       "prompt": "提示詞 {count} 字",
       "images": "圖片 {count} 張"
+    },
+    "prologue": {
+      "skipped_limit": "{name}（超過 5 張）",
+      "picture": "開場圖片 {number}"
     }
   },
   "mine": {

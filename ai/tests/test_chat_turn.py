@@ -470,30 +470,48 @@ async def test_chat_11_image_list_assembly(harness) -> None:
         assert r.status_code == 422
     with_images, *without = [call.prompt.system for call in harness.adapter.calls]
     listed = "- hallway: She meets the user in the school hallway.\n- crying: She is in tears.\n- plain\n"
-    assert "## keyword output" in with_images and f"**Images:**\n{listed}" in with_images
-    assert "Form: {{img::keyword}}" in with_images and "example: {{img::hallway}}\n" in with_images
+    assert "## Image Keywords" in with_images and f"### Available Keywords\n{listed}" in with_images
+    assert "Form: [img:keyword]" in with_images
+    # The example reply uses the first two names; a reply has at least two blocks.
+    assert "Example reply:\n[img:hallway]\n" in with_images and "\n\n[img:crying]\n" in with_images
+    assert with_images.count("at least 2 blocks") == 2 and "1 block" not in with_images
+    assert "Image keyword lines do not count toward the word limit" in with_images
+    # The content refusal stays one line; the block rules give way to it.
+    assert with_images.count('except the "I can\'t describe that content." reply') == 1
+    assert "write it alone, with no image line" in with_images
     assert "on a line of its own" in with_images and "inside the status window" in with_images
     assert "repeated name" not in with_images and "nameless" not in with_images
     # Images come before the status window, which must stay the last thing in a reply.
     assert (
         with_images.index("# Output Formatting")
-        < with_images.index("## keyword output")
+        < with_images.index("## Image Keywords")
         < with_images.index("## Status Window")
     )
     for system in without:
-        assert "## keyword output" not in system and "{{img::" not in system
+        assert "## Image Keywords" not in system and "[img:" not in system and "blocks" not in system
     assert all("{{#" not in s and "{{/" not in s and "{{image_" not in s for s in (with_images, *without))
+
+
+async def test_chat_11_one_image_asks_for_one_block(harness) -> None:
+    character = {**chat_body()["character"], "images": [{"name": "hallway", "description": "x"}]}
+    async with harness.client() as client:
+        r = await client.post("/api/v1/chat/turn", json=chat_body(character=character), headers=ids("r"))
+        assert r.status_code == 200
+    system = harness.adapter.calls[0].prompt.system
+    assert system.count("at least 1 block") == 2 and "2 blocks" not in system
+    assert "Example reply:\n[img:hallway]\n" in system and system.count("[img:") == 2  # the form line and one block
 
 
 async def test_chat_12_image_tags_are_recorded_not_repaired(harness_factory) -> None:
     cases = [
-        ("{{img::hallway}}\n*She waves.*\n{{img:: crying }}\nYou came.", True, (2, 0)),
-        ("*She waves.*\n{{img::rooftop}}\n{{img::hallway}}\n{{img::hallway}}", True, (3, 1)),
-        ("{{ IMG:Hallway }}\n*She waves.*", True, (1, 0)),  # written loosely, still the same tag
+        ("[img:hallway]\n*She waves.*\n[img: crying ]\nYou came.", True, (2, 0)),
+        ("*She waves.*\n[img:rooftop]\n[img:hallway]\n[img:hallway]", True, (3, 1)),
+        ("[ IMG::Hallway ]\n*She waves.*", True, (1, 0)),  # written loosely, still the same tag
         ("*She waves.*", True, (0, 0)),
-        ("*She waves.*\n{{img::hallway", True, (0, 0)),  # never closed
-        ("{{img::hallway\n*She waves.*\n{{img::crying}}", True, (1, 0)),  # the open tag does not swallow the next
-        ("{{img::hallway}}\n*She waves.*", False, None),  # the character has no images
+        ("{{img::hallway}}\n*She waves.*", True, (0, 0)),  # the old form is not a tag
+        ("*She waves.*\n[img:hallway", True, (0, 0)),  # never closed
+        ("[img:hallway\n*She waves.*\n[img:crying]", True, (1, 0)),  # the open tag does not swallow the next
+        ("[img:hallway]\n*She waves.*", False, None),  # the character has no images
     ]
     for text, has_images, expected in cases:
         h = harness_factory(FakeAdapter([text]))
@@ -532,6 +550,16 @@ async def test_chat_13_a_refused_reply_is_asked_for_again_and_never_shown(harnes
     assert len(adapter.calls) == 2
     # The same request both times: same model, same prompt.
     assert adapter.calls[0] == adapter.calls[1]
+    assert h.tracer.records[0].metadata["refusal_count"] == 1
+
+
+async def test_chat_13_a_refusal_behind_image_lines_is_still_caught(harness_factory) -> None:
+    refused = ["[img:", "sad]\n", "[img:crying]\n", *REFUSAL]
+    adapter = FakeAdapter(["[img:hallway]\n", "*She smiles.*"], first_replies=[refused])
+    h = harness_factory(adapter)
+    events = await _turn(h)
+    assert [e[0] for e in events] == ["retrying", "token", "token", "completed"]
+    assert events[-1][1]["output"] == "[img:hallway]\n*She smiles.*"
     assert h.tracer.records[0].metadata["refusal_count"] == 1
 
 

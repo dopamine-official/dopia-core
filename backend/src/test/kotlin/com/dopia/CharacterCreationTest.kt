@@ -2,6 +2,7 @@ package com.dopia
 
 import com.dopia.account.AccountService
 import com.dopia.character.CharacterService
+import com.dopia.chat.SceneImages
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -114,13 +115,15 @@ class CharacterCreationTest(
             path: String,
             fields: Map<String, String>,
             files: Map<String, ByteArray> = emptyMap(),
+            /** Files sent under one part name more than once. */
+            repeated: List<Pair<String, ByteArray>> = emptyList(),
         ): HttpResponse<String> {
             val boundary = "----test${UUID.randomUUID()}"
             val out = ByteArrayOutputStream()
             fields.forEach { (name, value) ->
                 out.write("--$boundary\r\nContent-Disposition: form-data; name=\"$name\"\r\n\r\n$value\r\n".toByteArray())
             }
-            files.forEach { (name, bytes) ->
+            (files.toList() + repeated).forEach { (name, bytes) ->
                 out.write(
                     "--$boundary\r\nContent-Disposition: form-data; name=\"$name\"; filename=\"f\"\r\nContent-Type: application/octet-stream\r\n\r\n"
                         .toByteArray(),
@@ -370,6 +373,127 @@ class CharacterCreationTest(
         assertNotNull(characters.forChat(uuid, "ko-KR", adultAllowed = false).statusWindow)
         assertEquals("*다가온다.*\n또 만났네.", off.firstMessage)
         assertEquals(null, off.statusWindow)
+    }
+
+    @Test
+    fun `prologue images are saved in the order sent and go above the first message for chat`() {
+        // CH-BE-52
+        val member = Browser().login()
+        val id = json(member.save(mapOf("name" to "x"))).get("id").asString()
+        val uuid = UUID.fromString(id)
+
+        // CHAT never sees a draft, so this is called after the submit below.
+        fun chat() = characters.forChat(uuid, "ko-KR", adultAllowed = false, requesterId = UUID.fromString(member.memberId))
+
+        fun prologue(
+            list: String?,
+            vararg files: ByteArray,
+        ) = member.multipart(
+            "PATCH",
+            "/characters/$id",
+            mapOf("action" to "save") + (list?.let { mapOf("prologue_images" to it) } ?: emptyMap()),
+            repeated = files.map { "prologue_image_files" to it },
+        )
+
+        fun saved(response: HttpResponse<String>): List<String> {
+            assertEquals(200, response.statusCode(), response.body())
+            return json(response).get("prologue_images").toList().map { it.asString() }
+        }
+
+        val first = saved(prologue("""["file:0","file:1"]""", picture(3000, 2000), picture(8, 8)))
+        assertEquals(2, first.size)
+        assertTrue(first.all { it.contains("/characters/$id/prologue-") })
+        val converted =
+            HttpClient
+                .newHttpClient()
+                .send(
+                    HttpRequest.newBuilder(URI("http://127.0.0.1:$port${first[0]}")).build(),
+                    HttpResponse.BodyHandlers.ofByteArray(),
+                ).body()
+        // The scaling itself is ImageProcessorTest's; here the stored file is the converted webp.
+        assertEquals("RIFF", String(converted.copyOf(4)))
+
+        val second = saved(prologue("""["${first[1]}","file:0"]""", picture(8, 8)))
+        assertEquals(first[1], second[0])
+        assertTrue(second[1] != first[0])
+        // A room that began with the dropped picture still shows it.
+        val served =
+            HttpClient
+                .newHttpClient()
+                .send(
+                    HttpRequest.newBuilder(URI("http://127.0.0.1:$port${first[0]}")).build(),
+                    HttpResponse.BodyHandlers.discarding(),
+                ).statusCode()
+        assertEquals(200, served)
+
+        val six = (0..5).joinToString(",", "[", "]") { "\"file:$it\"" }
+        assertEquals(mapOf("prologue_images" to "too_many"), errors(prologue(six, *Array(6) { picture(8, 8) })))
+        assertEquals(mapOf("prologue_images" to "invalid_value"), errors(prologue("""["https://elsewhere/x.webp"]""")))
+        assertEquals(mapOf("prologue_images" to "invalid_value"), errors(prologue("""["file:0"]""", picture(8, 8), picture(8, 8))))
+        assertEquals(mapOf("prologue_images" to "invalid_value"), errors(prologue(null, picture(8, 8))))
+        assertEquals(mapOf("prologue_images" to "invalid_image"), errors(prologue("""["file:0"]""", picture(10, 10, "gif"))))
+        assertEquals(second, saved(prologue(null)))
+
+        assertEquals(
+            200,
+            member
+                .save(
+                    everything + ("first_message" to SceneImages.tagOf("https://x") + "\n또 만났네."),
+                    id,
+                    "submit",
+                    picture(64, 64),
+                ).statusCode(),
+        )
+        assertEquals(
+            "${SceneImages.tagOf(second[0])}\n${SceneImages.tagOf(second[1])}\n또 만났네.",
+            chat().firstMessage,
+        )
+        assertEquals(emptyList(), saved(prologue("[]")))
+        assertEquals("또 만났네.", chat().firstMessage)
+    }
+
+    @Test
+    fun `prologue images changed on a public character wait for approval`() {
+        // CH-BE-53
+        val creator = Browser().login()
+        val id = creator.submitted()
+        val uuid = UUID.fromString(id)
+
+        fun submit(
+            list: String,
+            vararg files: ByteArray,
+        ) = creator.multipart(
+            "PATCH",
+            "/characters/$id",
+            mapOf("action" to "submit", "prologue_images" to list),
+            repeated = files.map { "prologue_image_files" to it },
+        )
+
+        fun pictures(requester: UUID?) =
+            characters
+                .forChat(
+                    uuid,
+                    "ko-KR",
+                    adultAllowed = false,
+                    requesterId = requester,
+                ).firstMessage
+                .lines()
+                .count { it.isNotEmpty() && SceneImages.strip(it).isEmpty() }
+
+        assertEquals(200, submit("""["file:0"]""", picture(8, 8)).statusCode())
+        approve(id)
+        val one = json(creator.send("GET", "/characters/$id")).get("prologue_images").toList().map { it.asString() }
+        assertEquals(200, submit("""["${one[0]}","file:0"]""", picture(8, 8)).statusCode())
+        assertEquals(1, pictures(null))
+        assertEquals(2, pictures(UUID.fromString(creator.memberId)))
+        jdbc
+            .sql("SELECT approve_character(:id)")
+            .param("id", uuid)
+            .query { _, _ -> 1 }
+            .list()
+        assertEquals(2, pictures(null))
+        val discarded = jdbc.sql("SELECT count(*) FROM discarded_files WHERE url LIKE '%prologue-%'").query(Int::class.java).single()
+        assertEquals(0, discarded)
     }
 
     /** Uploads a picture and puts it in the bundle [name], as the web does in two requests. */

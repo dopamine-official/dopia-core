@@ -1,6 +1,7 @@
 package com.dopia.character
 
 import com.dopia.account.AccountRepository
+import com.dopia.chat.SceneImages
 import com.dopia.common.I18n
 import com.dopia.common.Identity
 import com.dopia.common.RequestLocale
@@ -48,7 +49,7 @@ data class StatusWindow(
 )
 
 /**
- * A situation image for CHAT. The AI gets [name] and [description] and writes `{{img::name}}`
+ * A situation image for CHAT. The AI gets [name] and [description] and writes `[img:name]`
  * where the picture belongs; the web swaps that tag for [imageUrl].
  */
 data class ChatImage(
@@ -206,7 +207,9 @@ class CharacterService(
         val statusWindowFormat = if (row.statusWindowEnabled) text(row.statusWindowFormat).trim().ifEmpty { null } else null
         // The creator writes only the values; the tags are ours (4-1-4 step 3-1).
         val initial = if (statusWindowFormat != null) text(row.statusWindowInitial).trim() else ""
-        val firstMessage = text(row.firstMessage)
+        // Only the creator's own pictures go above the first message, never an address they typed (4-1-4 step 3-1).
+        val pictures = row.prologueImages.joinToString("") { SceneImages.tagOf(it) + "\n" }
+        val firstMessage = pictures + SceneImages.strip(text(row.firstMessage))
         val open = !row.deleted && (row.approved || row.creatorId == requesterId)
         return ChatCharacter(
             id = row.id,

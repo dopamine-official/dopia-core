@@ -20,6 +20,9 @@ const OPEN_TAG = /\[\s*img\s*:[^\n]*/gi;
 // An ending that could still turn into a tag once more text arrives.
 const OPENING = /\[(?:\s*(?:i(?:m(?:g\s*(?::[^[\]\n]*)?)?)?)?)?$/i;
 
+/** The tag for a name or an address, as the server saves it. */
+export const sceneTag = (value: string) => `[img:${value}]`;
+
 function tidy(text: string) {
   return text
     .replace(OPEN_TAG, "")

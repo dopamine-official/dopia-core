@@ -62,7 +62,8 @@ class SceneImagesTest {
         assertEquals(
             "*She looks up.*\nYou came.\n<status>\nmood: calm\n</status>",
             SceneImages.strip(
-                "{{img::/files/p1.webp}}\n{{img::/files/p2.webp}}\n*She looks up.*\nYou came.\n<status>\nmood: calm\n</status>",
+                SceneImages.tagOf("/files/p1.webp") + "\n" + SceneImages.tagOf("/files/p2.webp") +
+                    "\n*She looks up.*\nYou came.\n<status>\nmood: calm\n</status>",
             ),
         )
         assertEquals("You came.", SceneImages.strip("You came."))

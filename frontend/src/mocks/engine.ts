@@ -6,6 +6,7 @@ import {
   type LocalEvent,
 } from "@/lib/contracts";
 import { ageConfig, regionToday, type Locale } from "@/i18n";
+import { sceneTag } from "@/lib/scene-images";
 import { consentItems } from "./consents";
 import {
   characters,
@@ -372,7 +373,7 @@ function lookup(state: State, characterId: string): Character | undefined {
     ? text("status_window_initial")
     : "";
   const pictures = (made.prologue_images ?? [])
-    .map((url) => `{{img::${url}}}\n`)
+    .map((url) => `${sceneTag(url)}\n`)
     .join("");
   const content = {
     name: text("name"),

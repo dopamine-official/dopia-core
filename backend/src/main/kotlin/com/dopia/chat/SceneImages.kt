@@ -19,7 +19,7 @@ object SceneImages {
         replacement: (String) -> String?,
     ): String =
         tag
-            .replace(text) { match -> replacement(match.groupValues[1])?.let { "[img:$it]" } ?: GONE }
+            .replace(text) { match -> replacement(match.groupValues[1])?.let(::tagOf) ?: GONE }
             // A tag that had a line to itself takes the line with it, leaving no gap.
             .replace(emptiedLine, "")
             .replace(GONE, "")
@@ -72,6 +72,9 @@ object SceneImages {
             .filter { it in urls }
             .toList()
     }
+
+    /** The tag for [value], a name or an address, as it is saved. */
+    fun tagOf(value: String): String = "[img:$value]"
 
     /** The text with every image tag taken out. */
     fun strip(text: String): String = rewrite(text) { null }

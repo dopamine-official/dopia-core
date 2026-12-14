@@ -208,7 +208,7 @@ class CharacterService(
         // The creator writes only the values; the tags are ours (4-1-4 step 3-1).
         val initial = if (statusWindowFormat != null) text(row.statusWindowInitial).trim() else ""
         // Only the creator's own pictures go above the first message, never an address they typed (4-1-4 step 3-1).
-        val pictures = row.prologueImages.joinToString("") { "{{img::$it}}\n" }
+        val pictures = row.prologueImages.joinToString("") { SceneImages.tagOf(it) + "\n" }
         val firstMessage = pictures + SceneImages.strip(text(row.firstMessage))
         val open = !row.deleted && (row.approved || row.creatorId == requesterId)
         return ChatCharacter(

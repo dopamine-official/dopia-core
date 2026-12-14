@@ -2,6 +2,7 @@ package com.dopia
 
 import com.dopia.account.AccountService
 import com.dopia.character.CharacterService
+import com.dopia.chat.SceneImages
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -435,10 +436,16 @@ class CharacterCreationTest(
 
         assertEquals(
             200,
-            member.save(everything + ("first_message" to "{{img::https://x}}\n또 만났네."), id, "submit", picture(64, 64)).statusCode(),
+            member
+                .save(
+                    everything + ("first_message" to SceneImages.tagOf("https://x") + "\n또 만났네."),
+                    id,
+                    "submit",
+                    picture(64, 64),
+                ).statusCode(),
         )
         assertEquals(
-            "{{img::${second[0]}}}\n{{img::${second[1]}}}\n또 만났네.",
+            "${SceneImages.tagOf(second[0])}\n${SceneImages.tagOf(second[1])}\n또 만났네.",
             chat().firstMessage,
         )
         assertEquals(emptyList(), saved(prologue("[]")))
@@ -471,7 +478,7 @@ class CharacterCreationTest(
                     requesterId = requester,
                 ).firstMessage
                 .lines()
-                .count { it.startsWith("{{img::") }
+                .count { it.isNotEmpty() && SceneImages.strip(it).isEmpty() }
 
         assertEquals(200, submit("""["file:0"]""", picture(8, 8)).statusCode())
         approve(id)

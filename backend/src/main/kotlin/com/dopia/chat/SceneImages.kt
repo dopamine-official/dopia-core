@@ -73,6 +73,9 @@ object SceneImages {
             .toList()
     }
 
+    /** The text with every image tag taken out. */
+    fun strip(text: String): String = rewrite(text) { null }
+
     /** What the AI reads back: names again. A picture the character no longer has is left out. */
     fun toAi(
         content: String,

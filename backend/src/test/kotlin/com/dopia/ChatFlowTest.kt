@@ -1,6 +1,7 @@
 package com.dopia
 
 import com.dopia.account.AccountService
+import com.dopia.account.OAuthService
 import com.dopia.character.CharacterService
 import com.dopia.character.StatusWindow
 import com.dopia.chat.Admins
@@ -20,6 +21,7 @@ import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.time.Instant
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -38,6 +40,7 @@ class ChatFlowTest(
     @Autowired private val characters: CharacterService,
     @Autowired private val jdbc: JdbcClient,
     @Autowired private val admins: Admins,
+    @Autowired private val oauth: OAuthService,
 ) {
     private val mapper = ObjectMapper()
     private val winter = "3f2b1c0d-9e8f-4a7b-8c6d-5e4f3a2b1c0d"
@@ -48,6 +51,9 @@ class ChatFlowTest(
 
         /** Session set outside HTTP: the login transaction runs in-process. */
         var session: String? = null
+
+        /** The admin session cookie, sent with every call when set. */
+        var admin: String? = null
 
         /** A new guest (agreed to the terms) logged in as a fresh member of its own. */
         fun login(): String {
@@ -68,8 +74,11 @@ class ChatFlowTest(
                 HttpRequest
                     .newBuilder(URI("http://127.0.0.1:$port/api/v1$path"))
                     .header("X-Locale", locale)
-                    .apply { session?.let { header("Cookie", "session=$it") } }
-                    .method(method, body?.let { HttpRequest.BodyPublishers.ofString(it) } ?: HttpRequest.BodyPublishers.noBody())
+                    .apply {
+                        listOfNotNull(session?.let { "session=$it" }, admin?.let { "admin_session=$it" })
+                            .takeIf { it.isNotEmpty() }
+                            ?.let { header("Cookie", it.joinToString("; ")) }
+                    }.method(method, body?.let { HttpRequest.BodyPublishers.ofString(it) } ?: HttpRequest.BodyPublishers.noBody())
                     .apply { if (body != null) header("Content-Type", type) }
                     .build()
             return client.send(request, HttpResponse.BodyHandlers.ofString())
@@ -714,10 +723,20 @@ class ChatFlowTest(
         ) = browser.call("PATCH", "/admin/chat-models/$id", body)
 
         try {
-            // Not an admin: the admin pages do not exist.
+            // No admin session, a forged, expired or unlisted one: the admin pages do not exist.
+            admins.emails = setOf("admin@example.com")
+            val later = Instant.now().plusSeconds(600).epochSecond
             assertEquals(404, browser.call("GET", "/admin/chat-models").statusCode())
             assertEquals("not_found", code(admin("opus_low", """{"enabled":false}""")))
-            admins.ids = setOf(member)
+            for (cookie in listOf(
+                oauth.seal("admin@example.com|$later") + "x",
+                oauth.seal("admin@example.com|${Instant.now().minusSeconds(1).epochSecond}"),
+                oauth.seal("other@example.com|$later"),
+            )) {
+                browser.admin = cookie
+                assertEquals(404, browser.call("GET", "/admin/chat-models").statusCode())
+            }
+            browser.admin = oauth.seal("admin@example.com|$later")
             assertEquals(
                 listOf("deepseek_low", "opus_low", "luna_none"),
                 browser
@@ -806,7 +825,7 @@ class ChatFlowTest(
                     .asString(),
             )
         } finally {
-            admins.ids = emptySet()
+            admins.emails = emptySet()
             jdbc.sql("UPDATE chat_rooms SET model_id = NULL").update()
             jdbc.sql("UPDATE chat_models SET is_default = false, enabled = true, credits_per_turn = 20").update()
             jdbc.sql("UPDATE chat_models SET is_default = true WHERE id = 'deepseek_low'").update()

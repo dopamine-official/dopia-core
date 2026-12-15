@@ -403,6 +403,7 @@ class AccountService(
         val subject: String,
         val name: String?,
         val email: String?,
+        val emailVerified: Boolean = false,
     )
 
     /** The login transaction (4-1-4): member lookup or creation, session, the guest's consents. */

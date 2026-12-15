@@ -1,5 +1,6 @@
 package com.dopia
 
+import com.dopia.chat.Admins
 import com.dopia.common.AppEvents
 import com.sun.net.httpserver.HttpServer
 import org.junit.jupiter.api.AfterAll
@@ -9,6 +10,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.web.server.LocalServerPort
 import org.springframework.context.annotation.Import
+import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
@@ -37,6 +39,8 @@ import kotlin.test.assertTrue
 class GoogleLoginTest(
     @LocalServerPort private val port: Int,
     @Autowired private val events: AppEvents,
+    @Autowired private val admins: Admins,
+    @Autowired private val jdbc: JdbcClient,
 ) {
     private val mapper = ObjectMapper()
 
@@ -46,12 +50,13 @@ class GoogleLoginTest(
         private lateinit var fake: HttpServer
         var issuedAudience = "test-client"
         var issuedExp = Instant.now().plusSeconds(600).epochSecond
+        var issuedVerified = true
 
         private fun jwt(): String {
             val header = base64.encodeToString("""{"alg":"RS256","kid":"test"}""".toByteArray())
             val payload =
                 base64.encodeToString(
-                    """{"iss":"https://accounts.google.com","aud":"$issuedAudience","sub":"google-sub-1","email":"jane@example.com","name":"Jane Doe","exp":$issuedExp}"""
+                    """{"iss":"https://accounts.google.com","aud":"$issuedAudience","sub":"google-sub-1","email":"jane@example.com","email_verified":$issuedVerified,"name":"Jane Doe","exp":$issuedExp}"""
                         .toByteArray(),
                 )
             val signer =
@@ -138,6 +143,8 @@ class GoogleLoginTest(
                 }
             }
 
+        fun postRaw(path: String): HttpResponse<String> = send(path, "")
+
         private fun send(
             path: String,
             body: String,
@@ -199,6 +206,63 @@ class GoogleLoginTest(
                 .firstValue("location")
                 .get(),
         )
+    }
+
+    @Test
+    fun `admin login is apart from the service and only lets the admin address in`() {
+        fun login(
+            browser: Browser,
+            code: String = "good-code",
+        ): HttpResponse<String> {
+            val start = browser.get("/account/auth/google/admin/start")
+            val location = start.headers().firstValue("location").get()
+            assertTrue("prompt=select_account" in location, location)
+            return browser.get("/account/auth/google/callback?code=$code&state=${stateOf(location)}")
+        }
+        val accounts = { jdbc.sql("SELECT count(*) FROM accounts").query(Long::class.java).single() }
+        val before = accounts()
+        try {
+            admins.emails = setOf("jane@example.com")
+            val browser = Browser()
+            val ok = login(browser)
+            assertEquals("http://127.0.0.1:3000/admin", ok.headers().firstValue("location").get())
+            val cookies = ok.headers().allValues("set-cookie")
+            assertTrue(cookies.any { it.startsWith("admin_session=") && "Path=/api/v1/admin/" in it && "Max-Age=7200" in it }, "$cookies")
+            assertTrue(cookies.none { it.startsWith("session=") })
+            assertEquals(200, browser.get("/admin/chat-models").statusCode())
+            // No member is made or signed in.
+            assertEquals(before, accounts())
+            // Logging out ends it at once.
+            val out = browser.postRaw("/admin/logout")
+            assertEquals(204, out.statusCode())
+            assertTrue(out.headers().allValues("set-cookie").any { it.startsWith("admin_session=;") && "Max-Age=0" in it })
+            assertEquals(404, browser.get("/admin/chat-models").statusCode())
+            assertEquals(200, login(browser).let { browser.get("/admin/chat-models").statusCode() })
+            assertEquals(before, accounts())
+
+            // Another address, an unconfirmed one, a cancel or a bad code: no admin session.
+            admins.emails = setOf("someone@example.com")
+            val other = Browser()
+            assertEquals("http://127.0.0.1:3000/admin?denied=1", login(other).headers().firstValue("location").get())
+            admins.emails = setOf("jane@example.com")
+            issuedVerified = false
+            assertEquals("http://127.0.0.1:3000/admin?denied=1", login(other).headers().firstValue("location").get())
+            issuedVerified = true
+            assertEquals("http://127.0.0.1:3000/admin", login(other, "bad-code").headers().firstValue("location").get())
+            val start =
+                other
+                    .get("/account/auth/google/admin/start")
+                    .headers()
+                    .firstValue("location")
+                    .get()
+            val cancelled = other.get("/account/auth/google/callback?error=access_denied&state=${stateOf(start)}")
+            assertEquals("http://127.0.0.1:3000/admin", cancelled.headers().firstValue("location").get())
+            assertEquals(404, other.get("/admin/chat-models").statusCode())
+            assertEquals(before, accounts())
+        } finally {
+            admins.emails = emptySet()
+            issuedVerified = true
+        }
     }
 
     @Test

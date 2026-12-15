@@ -388,6 +388,20 @@ export const handlers = [
       return new HttpResponse(null, { status: 204 });
     }),
   ),
+  http.post(
+    "/api/v1/mock/admin_login",
+    guarded(async (req) => {
+      await run(req, (state) => engine.adminLogin(state));
+      return new HttpResponse(null, { status: 204 });
+    }),
+  ),
+  http.post(
+    "/api/v1/admin/logout",
+    guarded(async (req) => {
+      await run(req, (state) => engine.adminLogout(state));
+      return new HttpResponse(null, { status: 204 });
+    }),
+  ),
   http.get(
     "/api/v1/admin/chat-models",
     guarded(async (req) =>

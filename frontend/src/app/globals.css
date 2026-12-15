@@ -3043,6 +3043,32 @@ body:has(.ce_app) .toast.visible {
   font-size: 22px;
   margin: 0 0 24px;
 }
+.admin_head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 0 24px;
+}
+.admin_head h1 {
+  margin: 0;
+}
+.admin_login {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  max-width: 360px;
+  padding-top: 120px;
+}
+.admin_login h1 {
+  margin: 0;
+}
+.admin_login p {
+  margin: 0;
+  color: #ff8a80;
+}
+.admin_login .provider {
+  width: 100%;
+}
 .admin_models {
   width: 100%;
   border-collapse: collapse;

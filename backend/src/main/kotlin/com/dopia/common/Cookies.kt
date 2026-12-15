@@ -18,6 +18,8 @@ class Cookies(
         const val SESSION = "session"
         const val LOGIN_STATE = "login_state"
         const val LOGIN_STATE_PATH = "/api/v1/account/auth/"
+        const val ADMIN_SESSION = "admin_session"
+        const val ADMIN_SESSION_PATH = "/api/v1/admin/"
     }
 
     fun read(
@@ -50,6 +52,16 @@ class Cookies(
     ) = add(response, LOGIN_STATE, value, Duration.ofMinutes(10), LOGIN_STATE_PATH, withDomain = false)
 
     fun clearLoginState(response: HttpServletResponse) = add(response, LOGIN_STATE, "", Duration.ZERO, LOGIN_STATE_PATH, withDomain = false)
+
+    /** Admin login, apart from the service session: sent only to the admin API (CHAT BE 5-1-1). */
+    fun setAdminSession(
+        response: HttpServletResponse,
+        value: String,
+        maxAge: Duration,
+    ) = add(response, ADMIN_SESSION, value, maxAge, ADMIN_SESSION_PATH, withDomain = false)
+
+    fun clearAdminSession(response: HttpServletResponse) =
+        add(response, ADMIN_SESSION, "", Duration.ZERO, ADMIN_SESSION_PATH, withDomain = false)
 
     private fun add(
         response: HttpServletResponse,

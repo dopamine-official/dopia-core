@@ -29,6 +29,8 @@ data class LoginState(
     val expiresAt: Long,
     /** Language the web showed when the login started; a new member's nickname follows it. */
     val locale: String? = null,
+    /** An operator signing in to /admin, apart from the service (CHAT BE 4-2-11). */
+    val admin: Boolean = false,
 )
 
 class LoginFailed(
@@ -78,6 +80,7 @@ class OAuthService(
         returnTo: String,
         guestAccountId: UUID?,
         locale: String?,
+        admin: Boolean = false,
     ): LoginState =
         LoginState(
             base64.encodeToString(UUID.randomUUID().toString().toByteArray()),
@@ -86,6 +89,7 @@ class OAuthService(
             Instant.now().plus(Duration.ofMinutes(10)).epochSecond,
             // Only its language is read, so nothing longer than a locale tag is kept.
             locale?.take(16),
+            admin,
         )
 
     fun sign(state: LoginState): String {
@@ -101,6 +105,19 @@ class OAuthService(
         return state
     }
 
+    /** `text` with its signature, for the admin session cookie. */
+    fun seal(text: String): String {
+        val payload = base64.encodeToString(text.toByteArray())
+        return "$payload.${hmac(payload)}"
+    }
+
+    /** What [seal] signed, or null when the signature does not match. */
+    fun unseal(token: String?): String? {
+        val (payload, signature) = token?.split('.')?.takeIf { it.size == 2 } ?: return null
+        if (!constantEquals(hmac(payload), signature)) return null
+        return runCatching { String(decoder.decode(payload)) }.getOrNull()
+    }
+
     private fun hmac(value: String): String {
         val mac = Mac.getInstance("HmacSHA256")
         mac.init(SecretKeySpec(properties.oauth.stateKey.toByteArray(), "HmacSHA256"))
@@ -114,7 +131,11 @@ class OAuthService(
 
     // Authorization redirect
 
-    fun authorizeUrl(state: String): String {
+    /** The admin login always shows Google's account chooser, so a wrong account can be swapped (CHAT BE 4-2-11). */
+    fun authorizeUrl(
+        state: String,
+        selectAccount: Boolean = false,
+    ): String {
         val params =
             linkedMapOf(
                 "client_id" to google.clientId,
@@ -123,6 +144,7 @@ class OAuthService(
                 "scope" to SCOPE,
                 "state" to state,
             )
+        if (selectAccount) params["prompt"] = "select_account"
         return google.authorizeUrl + "?" + params.entries.joinToString("&") { "${it.key}=${encode(it.value)}" }
     }
 
@@ -154,7 +176,8 @@ class OAuthService(
         val subject = claims.path("sub").asString().ifEmpty { throw LoginFailed("id token without sub") }
         val email = claims.path("email").asString().ifEmpty { null }
         val name = claims.path("name").asString().ifEmpty { null }
-        return AccountService.ProviderProfile(PROVIDER, subject, name, email)
+        val verified = claims.path("email_verified").asBoolean(false)
+        return AccountService.ProviderProfile(PROVIDER, subject, name, email, verified)
     }
 
     private fun verifyIdToken(token: String): JsonNode {

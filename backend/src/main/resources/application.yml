@@ -74,7 +74,7 @@ app:
     attendance: ${CREDITS_ATTENDANCE:100}
     free_valid_days: ${CREDITS_FREE_VALID_DAYS:30}
   admin:
-    account_ids: ${ADMIN_ACCOUNT_IDS:}
+    emails: ${ADMIN_EMAILS:}
   posthog:
     # Same variables as chat-ai. A deployment sets only its own key; with both set (a local
     # .env.local) the dev key wins. Without a key nothing is sent.

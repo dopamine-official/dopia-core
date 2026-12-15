@@ -34,7 +34,12 @@ const BASE_CONFIG: Partial<PostHogConfig> = {
   autocapture: false,
   disable_session_recording: true,
   disable_surveys: true,
-  advanced_disable_flags: true,
+  // Flags load only when a screen asks for one (exitFeedbackOn), not on every page.
+  advanced_disable_feature_flags_on_first_load: true,
+  // With flags on, PostHog's project settings load too: keep their extra captures off.
+  capture_heatmaps: false,
+  capture_performance: false,
+  capture_dead_clicks: false,
   disable_external_dependency_loading: true,
   // PostHog drops automated browsers as bots. Keep them on the dev server, where e2e runs
   // and checks events; a build drops them.
@@ -141,6 +146,36 @@ export function track(
 ) {
   if (!enabled() || current === null) return;
   posthog.capture(event, { ...properties, page });
+}
+
+/** Feature flag `exit_feedback` (CHAT web 6-2), freshly read; off when it cannot be read. */
+export function exitFeedbackOn(): Promise<boolean> {
+  if (!enabled() || current === null) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    // The callback also runs at once with flags loaded earlier: only the reload's answer counts.
+    let asked = false;
+    const stop = posthog.onFeatureFlags(() => {
+      if (!asked) return;
+      asked = false;
+      queueMicrotask(() => stop());
+      resolve(
+        posthog.isFeatureEnabled("exit_feedback", { send_event: false }) ===
+          true,
+      );
+    });
+    asked = true;
+    posthog.reloadFeatureFlags();
+  });
+}
+
+/** `exit_feedback_viewed`, which also marks the person so the flag stays off for them. */
+export function trackExitFeedbackViewed(properties: EventProperties) {
+  if (!enabled() || current === null) return;
+  posthog.capture(
+    "exit_feedback_viewed",
+    { ...properties, page: "chat_room" },
+    { $set_once: { exit_feedback_shown: true } },
+  );
 }
 
 /** Reports an error the app caught itself (the error screen), which autocapture never sees. */

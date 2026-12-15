@@ -125,12 +125,14 @@ export function Dashboard({
   lost,
   trace,
   setTrace,
+  traceUser,
 }: {
   menu: string;
   env: Env;
   lost: () => void;
   trace: Trace;
   setTrace: (trace: Trace) => void;
+  traceUser: (uid: string) => void;
 }) {
   return (
     <Dash.Provider value={{ env, lost }}>
@@ -142,6 +144,8 @@ export function Dashboard({
         <Incidents />
       ) : menu === "users" ? (
         <Users trace={trace} setTrace={setTrace} />
+      ) : menu === "feedback" ? (
+        <Feedback traceUser={traceUser} />
       ) : (
         <Paths />
       )}
@@ -409,7 +413,7 @@ type Column = {
   label: string;
   field?: string;
   right?: boolean;
-  show?: (row: Row) => string;
+  show?: (row: Row) => ReactNode;
 };
 function Table({
   metric,
@@ -1119,6 +1123,53 @@ const countryWords = (v: Cell | undefined) => {
 const yes = (v: Cell | undefined) => v === true || v === 1 || v === "true";
 const isFail = (event: string) =>
   /(_failed|_rejected)$/.test(event) || event === "$exception";
+
+function Feedback({ traceUser }: { traceUser: (uid: string) => void }) {
+  const list = useMetric("feedback_list");
+  return (
+    <>
+      <div className="admin_cards">
+        <Card label="평균 별점" metric="feedback_summary">
+          {(r) => (
+            <>
+              <Big value={num(r?.avg_score)} unit="점" />
+              <Sub>보낸 수 {num(r?.submitted)}개</Sub>
+            </>
+          )}
+        </Card>
+        <Card label="응답률 (보낸 수 ÷ 표시한 수)" metric="feedback_summary">
+          {(r) => (
+            <>
+              <Big value={num(r?.rate_pct)} unit="%" />
+              <Sub>표시 {num(r?.viewed)}회</Sub>
+            </>
+          )}
+        </Card>
+      </div>
+      <Section title="피드백 (최근 30일, 최대 100개)">
+        <Grid
+          result={list}
+          rows={list.data?.rows ?? []}
+          empty="최근 30일 동안 받은 피드백이 없습니다."
+          onRow={(row) => traceUser(String(row.account_id))}
+          columns={[
+            { label: "날짜", field: "ts" },
+            { label: "계정 ID", show: (r) => shortId(r.account_id) },
+            { label: "캐릭터", field: "character_name" },
+            { label: "턴 수", field: "turns", right: true },
+            { label: "별점", field: "score", right: true },
+            {
+              label: "의견",
+              show: (r) => (
+                <span className="admin_wrap">{text(r.comment)}</span>
+              ),
+            },
+          ]}
+        />
+      </Section>
+    </>
+  );
+}
 
 function Users({
   trace,

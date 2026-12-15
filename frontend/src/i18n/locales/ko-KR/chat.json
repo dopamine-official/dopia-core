@@ -71,5 +71,12 @@
     "login_button": "구글로 로그인",
     "denied": "잘못된 접근입니다.",
     "logout": "로그아웃"
+  },
+  "exit_feedback": {
+    "title": "오늘 대화는 어땠어요?",
+    "score": "{n}점",
+    "comment": "의견 남기기 (선택)",
+    "submit": "보내기",
+    "skip": "안할래요"
   }
 }

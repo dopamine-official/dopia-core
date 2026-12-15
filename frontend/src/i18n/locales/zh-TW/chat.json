@@ -71,5 +71,12 @@
     "login_button": "使用 Google 登入",
     "denied": "存取無效。",
     "logout": "登出"
+  },
+  "exit_feedback": {
+    "title": "今天的對話如何？",
+    "score": "{n} 分",
+    "comment": "留下意見（選填）",
+    "submit": "送出",
+    "skip": "不用了"
   }
 }

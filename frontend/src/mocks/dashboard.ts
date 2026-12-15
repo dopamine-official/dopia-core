@@ -295,6 +295,27 @@ export const dashboardRows: Record<string, (page: number) => Row[]> = {
     { from_screen: "home_viewed", to_screen: "exit", moves: 40 },
     { from_screen: "chat_room_viewed", to_screen: "exit", moves: 60 },
   ],
+  feedback_summary: () => [
+    { viewed: 20, submitted: 8, rate_pct: 40, avg_score: 3.8 },
+  ],
+  feedback_list: () => [
+    {
+      ts: "2026-12-14 21:50",
+      account_id: "0193f2a4-7c1e-7b55-9a3d-2f4e8c1b6a91",
+      character_name: "서윤",
+      turns: 14,
+      score: 4,
+      comment: "답장이 조금 느려요",
+    },
+    {
+      ts: "2026-12-13 09:10",
+      account_id: "0193f2a4-7c1e-7b55-9a3d-2f4e8c1b6a92",
+      character_name: "도윤",
+      turns: 10,
+      score: 5,
+      comment: "",
+    },
+  ],
   funnel_chat: () => funnel([100, 60, 45, 40]),
   funnel_login: () => funnel([100, 30, 20]),
   funnel_consent: () => funnel([50, 45, 44]),

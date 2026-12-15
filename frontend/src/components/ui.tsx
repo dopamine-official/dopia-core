@@ -698,6 +698,7 @@ export function Modal({
   closeLabel,
   className,
   locked = false,
+  closeButton = true,
 }: {
   title: string;
   titleContent?: ReactNode;
@@ -708,10 +709,12 @@ export function Modal({
   className?: string;
   // No close button; `Esc` and a click outside do nothing.
   locked?: boolean;
+  // false: no close button, though `Esc` and a click outside still close.
+  closeButton?: boolean;
 }) {
   const { t } = useSession();
   const ref = useRef<HTMLDialogElement>(null);
-  const closeButton = useRef<HTMLButtonElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
   const close = useRef(onClose);
   const lockedRef = useRef(locked);
   useLayoutEffect(() => {
@@ -728,7 +731,7 @@ export function Modal({
     };
     dialog.addEventListener("close", reopen);
     dialog.showModal();
-    if (drawer) closeButton.current?.focus();
+    if (drawer) closeRef.current?.focus();
     const before = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
@@ -767,9 +770,9 @@ export function Modal({
     >
       <div className="modal_heading">
         <h2>{titleContent ?? title}</h2>
-        {!locked && (
+        {!locked && closeButton && (
           <button
-            ref={closeButton}
+            ref={closeRef}
             className="icon_button"
             onClick={() => onClose("button")}
             aria-label={closeLabel ?? t("common.close")}

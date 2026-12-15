@@ -3296,6 +3296,8 @@ body:has(.ce_app) .toast.visible {
 .admin_main {
   min-width: 0;
   padding: 16px 40px 28px;
+  /* A narrow window scrolls the content instead of covering the table's controls. */
+  overflow-x: auto;
 }
 .admin_main .admin_head h1 {
   font-size: 22px;

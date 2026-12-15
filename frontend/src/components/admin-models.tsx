@@ -140,10 +140,21 @@ export function AdminModels() {
           </h1>
           <div className="admin_head_buttons">
             <button
-              className="button"
+              className="admin_icon"
+              aria-label={theme === "light" ? "다크 모드" : "라이트 모드"}
+              title={theme === "light" ? "다크 모드" : "라이트 모드"}
               onClick={() => setTheme(theme === "light" ? "dark" : "light")}
             >
-              {theme === "light" ? "다크 모드" : "라이트 모드"}
+              {theme === "light" ? (
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />
+                </svg>
+              ) : (
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="4" />
+                  <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+                </svg>
+              )}
             </button>
             {current[0] !== "models" && (
               <button

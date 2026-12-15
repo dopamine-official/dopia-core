@@ -643,6 +643,25 @@ val DASHBOARD_METRICS: Map<String, DashboardMetric> =
                 GROUP BY from_screen, to_screen ORDER BY moves DESC LIMIT 200
                 """,
             ),
+        "feedback_summary" to
+            events(
+                """
+                SELECT countIf(event = 'exit_feedback_viewed') AS viewed, countIf(event = 'exit_feedback_submitted') AS submitted,
+                  if(viewed = 0, NULL, round(submitted / viewed * 100, 1)) AS rate_pct,
+                  if(submitted = 0, NULL, round(avgIf(toFloat(properties.score), event = 'exit_feedback_submitted'), 1)) AS avg_score
+                FROM events WHERE timestamp >= now() - INTERVAL 30 DAY AND event IN ('exit_feedback_viewed', 'exit_feedback_submitted')
+                """,
+            ),
+        "feedback_list" to
+            events(
+                """
+                SELECT formatDateTime(toTimeZone(timestamp, 'Asia/Taipei'), '%Y-%m-%d %H:%i') AS ts, distinct_id AS account_id,
+                  properties.character_name AS character_name, properties.turns AS turns, properties.score AS score,
+                  properties.comment AS comment
+                FROM events WHERE timestamp >= now() - INTERVAL 30 DAY AND event = 'exit_feedback_submitted'
+                ORDER BY timestamp DESC LIMIT 100
+                """,
+            ),
         "funnel_chat" to events(funnel("home_viewed", "chat_room_viewed", "message_send_clicked", "message_reply_completed")),
         "funnel_login" to events(funnel("home_viewed", "login_modal_viewed", "login_succeeded")),
         "funnel_consent" to events(funnel("consent_modal_viewed", "consent_checked", "consent_agree_clicked")),

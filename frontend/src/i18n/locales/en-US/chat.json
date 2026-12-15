@@ -71,5 +71,12 @@
     "login_button": "Sign in with Google",
     "denied": "Invalid access.",
     "logout": "Log out"
+  },
+  "exit_feedback": {
+    "title": "How was your chat today?",
+    "score": "{n} stars",
+    "comment": "Leave a comment (optional)",
+    "submit": "Send",
+    "skip": "No thanks"
   }
 }

@@ -23,6 +23,7 @@ import { Screen } from "./page";
 import { useMembersOnly, useSession } from "./providers";
 import { ErrorState, Icon, Loading, Modal, ProfileMenu } from "./ui";
 import { type RecentChat } from "./recent-chats";
+import { ExitFeedback } from "./exit-feedback";
 import { ReportModal } from "./report";
 import { Sidebar, useSidebar } from "./sidebar";
 
@@ -723,6 +724,19 @@ function ChatRoom({ roomId }: { roomId: string }) {
           characterName={result.data.character.name}
           roomId={roomId}
           onClose={() => setReporting(false)}
+        />
+      )}
+      {result.data && (
+        <ExitFeedback
+          key={`exit_feedback_${roomId}`}
+          roomId={roomId}
+          characterId={result.data.character.id}
+          characterName={result.data.character.name}
+          turns={
+            result.data.messages.filter(
+              (m) => m.role === "user" && m.turn_status === "completed",
+            ).length
+          }
         />
       )}
       <Sidebar

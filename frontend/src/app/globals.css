@@ -1719,6 +1719,24 @@ body:has(.ce_app) .toast.visible {
   padding-bottom: 14px;
   border-bottom: 1px solid var(--line);
 }
+.exit_feedback_stars {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  margin: 8px 0 12px;
+}
+.exit_feedback_stars button {
+  border: 0;
+  background: none;
+  padding: 0 2px;
+  font-size: 32px;
+  line-height: 1;
+  color: var(--muted);
+  cursor: pointer;
+}
+.exit_feedback_stars button.on {
+  color: #f5b301;
+}
 .report_reasons {
   border: 0;
   padding: 0;
@@ -3432,6 +3450,11 @@ body:has(.ce_app) .toast.visible {
 .admin_table th {
   color: var(--muted);
   font-weight: 500;
+}
+.admin_table .admin_wrap {
+  display: block;
+  min-width: 240px;
+  white-space: pre-wrap;
 }
 .admin_table .right {
   text-align: right;

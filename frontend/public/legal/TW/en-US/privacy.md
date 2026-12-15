@@ -12,7 +12,7 @@ dopamine (the "Company") collects the following information to provide the Servi
 | Sign-up | Identifier of the external account, email address, name |
 | Profile | Nickname, profile photo |
 | Adult verification | Gender, date of birth |
-| Use of the Service | Messages the user sends and AI responses, settings and images of characters created by members |
+| Use of the Service | Messages the user sends and AI responses, settings and images of characters created by members, star ratings and comments in feedback the user leaves |
 | Collected automatically | Date and time of access, IP address, device and browser information, cookies, record of actions in the Service, record of consent to the terms |
 | Inquiries | Email address and the content of the inquiry |
 
@@ -31,7 +31,7 @@ The Company does not collect payment information.
 | Identifying users and managing accounts | Identifier, email address, nickname, profile photo |
 | Generating character responses and providing chat history | Messages and AI responses, character settings |
 | Confirming eligibility for adult mode | Gender, date of birth |
-| Analyzing response quality and improving prompts and character settings | Messages and AI responses, record of actions |
+| Analyzing response quality and improving prompts and character settings | Messages and AI responses, record of actions, feedback ratings and comments |
 | Safety checks and confirming violations of the terms and the Content Policy | Messages and AI responses, character settings and images, access records |
 | Producing statistics and measuring advertising performance | Record of actions, access records<br>Gender, and age calculated from the date of birth submitted for adult verification |
 | Responding to inquiries and sending notices | Email address, content of the inquiry |
@@ -46,7 +46,7 @@ The Company does not collect payment information.
 | Account information, profile, gender and date of birth, record of consent to the terms | Until the account is deleted |
 | Messages and AI responses | Until the account is deleted |
 | Characters created by members | Until the character or the account is deleted<br>Still used afterwards in chat rooms other users have already started |
-| Record of actions and record of AI calls | 1 year from the day of collection or until the account is deleted, whichever comes first |
+| Record of actions, feedback ratings and comments, and record of AI calls | 1 year from the day of collection or until the account is deleted, whichever comes first |
 | Guest information | 1 year from the day of last use<br>When a guest logs in, that guest's record of consent to the terms is moved to the member account and the guest identifier is deleted |
 | Login session | Until it expires or the user signs out |
 | Previous profile photo | Until it is replaced with a new photo |
@@ -74,7 +74,7 @@ To operate the Service, the Company entrusts the processing of personal data to 
 | Railway | Server operation | All information processed during use of the Service |
 | Vercel | Serving the website | Access records |
 | Cloudflare | Image storage and delivery | Profile photos, character images |
-| PostHog | Usage analysis and storage of the record of AI calls | Account identifier, record of actions, messages and AI responses |
+| PostHog | Usage analysis and storage of the record of AI calls | Account identifier, record of actions, messages and AI responses, feedback ratings and comments |
 | OpenRouter and the AI model providers connected through it | Generating character responses | Messages, character settings |
 
 To analyze usage by gender and age group, the Company passes the consent version, adult verification result, gender and age to PostHog. It does not pass the email address, nickname or date of birth.

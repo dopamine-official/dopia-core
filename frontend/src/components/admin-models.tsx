@@ -22,6 +22,7 @@ const MENUS = [
   ["incidents", "장애 지표"],
   ["users", "유저 트레이싱"],
   ["paths", "화면별 이탈률"],
+  ["feedback", "유저 피드백"],
   ["models", "모델 관리"],
 ] as const;
 
@@ -194,6 +195,10 @@ export function AdminModels() {
               lost={lost}
               trace={trace}
               setTrace={setTrace}
+              traceUser={(uid) => {
+                setTrace({ ...noTrace, uid });
+                setMenu("users");
+              }}
             />
           </div>
         ) : result.isPending ? (

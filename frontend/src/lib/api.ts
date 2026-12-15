@@ -61,8 +61,10 @@ async function send(
 ): Promise<Response> {
   const version = identityVersion;
   const method = (options.method ?? "GET").toUpperCase();
+  // A dashboard metric that failed already waited up to a minute; it is not tried again.
   const canRetry =
-    method === "GET" || (method === "POST" && path === "/account/guest");
+    (method === "GET" && !path.startsWith("/admin/dashboard/")) ||
+    (method === "POST" && path === "/account/guest");
   let mockRestarted = false;
   while (true) {
     options.signal?.throwIfAborted();

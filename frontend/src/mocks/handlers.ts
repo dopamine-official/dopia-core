@@ -403,6 +403,17 @@ export const handlers = [
     }),
   ),
   http.get(
+    "/api/v1/admin/dashboard/:metric",
+    guarded(async (req, params) => {
+      const page = Number(new URL(req.url).searchParams.get("page") ?? 1);
+      return HttpResponse.json(
+        await run(req, (state) =>
+          engine.adminMetric(state, String(params.metric), page),
+        ),
+      );
+    }),
+  ),
+  http.get(
     "/api/v1/admin/chat-models",
     guarded(async (req) =>
       HttpResponse.json(await run(req, (state) => engine.adminModels(state))),

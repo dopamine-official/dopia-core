@@ -71,3 +71,18 @@ test("a member picks the room's model, and an admin turns one off", async ({
   await send.click();
   await expect(page.locator(".message_wrap.assistant")).toHaveCount(2);
 });
+
+// CHAT web 2-2-8: the admin screen is Korean whatever the site language.
+test("the admin screen stays Korean on another site language", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await signIn(page);
+  await page.evaluate(() => localStorage.setItem("dopia:locale", "en-US"));
+  await page.goto("/admin");
+  await expect(page.getByRole("heading", { name: "모델" })).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("lang", "ko-KR");
+  // The saved choice is untouched, so other pages are still English.
+  await page.goto("/");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en-US");
+});

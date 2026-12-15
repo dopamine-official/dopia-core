@@ -66,6 +66,10 @@
     "name_of": "{id} display name",
     "credits_of": "{id} credits per turn",
     "enabled_of": "{id} on",
-    "default_of": "{id} default model"
+    "default_of": "{id} default model",
+    "login_title": "Admin login",
+    "login_button": "Sign in with Google",
+    "denied": "Invalid access.",
+    "logout": "Log out"
   }
 }

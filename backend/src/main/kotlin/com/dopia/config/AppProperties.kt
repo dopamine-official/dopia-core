@@ -23,8 +23,8 @@ data class AppProperties(
 ) {
     /** CHAT 6-3. */
     data class Admin(
-        /** Accounts that may change the chat models; see Admins. */
-        val accountIds: String = "",
+        /** Google addresses that may sign in to /admin; see Admins. */
+        val emails: String = "",
     )
 
     data class Cookie(

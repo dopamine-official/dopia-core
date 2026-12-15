@@ -1,7 +1,6 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import NotFound from "@/app/not-found";
 import { api, request } from "@/lib/api";
 import { adminModelsSchema, ApiError, type AdminModel } from "@/lib/contracts";
 import { errorMessageKey } from "@/lib/errors";
@@ -22,9 +21,11 @@ export function AdminModels() {
     retry: false,
   });
   const [busy, setBusy] = useState(false);
-  // Anyone but an admin is told there is no such page.
+  // No admin session, or it lapsed: sign in first (CHAT web 2-2-8).
   if (result.error instanceof ApiError && result.error.status === 404)
-    return <NotFound />;
+    return (
+      <AdminLogin signedIn={() => query.invalidateQueries({ queryKey: key })} />
+    );
   // One changed field per request; the list is read again either way, so a refused
   // change shows what is saved.
   const change = async (model: AdminModel, body: Record<string, unknown>) => {
@@ -36,7 +37,9 @@ export function AdminModels() {
         body: JSON.stringify(body),
       });
     } catch (error) {
-      notice(t(errorMessageKey(error)));
+      // A lapsed session shows the login screen once the list is read again.
+      if (!(error instanceof ApiError && error.status === 404))
+        notice(t(errorMessageKey(error)));
     } finally {
       await query.invalidateQueries({ queryKey: key });
       setBusy(false);
@@ -44,7 +47,19 @@ export function AdminModels() {
   };
   return (
     <main id="main" className="admin_page">
-      <h1>{t("chat.admin.title")}</h1>
+      <div className="admin_head">
+        <h1>{t("chat.admin.title")}</h1>
+        <button
+          className="button"
+          onClick={() =>
+            void request("/admin/logout", { method: "POST" })
+              .catch((error) => notice(t(errorMessageKey(error))))
+              .finally(() => query.invalidateQueries({ queryKey: key }))
+          }
+        >
+          {t("chat.admin.logout")}
+        </button>
+      </div>
       {result.isPending ? (
         <Loading />
       ) : result.isError ? (
@@ -165,5 +180,55 @@ function Row({
         />
       </td>
     </tr>
+  );
+}
+
+/** Google login for the admin screen, apart from the service's (CHAT web 2-2-8). */
+function AdminLogin({ signedIn }: { signedIn: () => Promise<void> }) {
+  const { t, notice } = useSession();
+  // Shown only after the list came back 404 in the browser, so window is there.
+  const [denied] = useState(
+    () => new URLSearchParams(window.location.search).get("denied") === "1",
+  );
+  const [busy, setBusy] = useState(false);
+  // Back from Google without finishing: the restored page lets the button be pressed again.
+  useEffect(() => {
+    const onShow = (event: PageTransitionEvent) => {
+      if (event.persisted) setBusy(false);
+    };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, []);
+  async function signIn() {
+    if (busy) return;
+    setBusy(true);
+    if (process.env.NEXT_PUBLIC_LOGIN === "oauth") {
+      window.location.assign("/api/v1/account/auth/google/admin/start");
+      return;
+    }
+    try {
+      await request("/mock/admin_login", { method: "POST" });
+      await signedIn();
+    } catch (error) {
+      notice(t(errorMessageKey(error)));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <main id="main" className="admin_page admin_login">
+      <h1>{t("chat.admin.login_title")}</h1>
+      {denied && <p role="alert">{t("chat.admin.denied")}</p>}
+      <button
+        className="button provider google"
+        disabled={busy}
+        onClick={() => void signIn()}
+      >
+        <b className="google_mark" aria-hidden="true">
+          G
+        </b>
+        {t("chat.admin.login_button")}
+      </button>
+    </main>
   );
 }

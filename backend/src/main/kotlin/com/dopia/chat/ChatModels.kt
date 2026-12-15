@@ -1,10 +1,12 @@
 package com.dopia.chat
 
+import com.dopia.account.OAuthService
 import com.dopia.common.ApiException
+import com.dopia.common.Cookies
 import com.dopia.common.FieldError
-import com.dopia.common.Identity
 import com.dopia.config.AppProperties
-import org.slf4j.LoggerFactory
+import jakarta.servlet.http.HttpServletRequest
+import jakarta.servlet.http.HttpServletResponse
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.jdbc.core.simple.JdbcClient
@@ -13,10 +15,12 @@ import org.springframework.transaction.support.TransactionTemplate
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
-import java.util.UUID
+import java.time.Duration
+import java.time.Instant
 
 /** A row of `chat_models` (CHAT BE 3-2-7). */
 data class ChatModelRow(
@@ -97,33 +101,55 @@ class ChatModels(
 }
 
 /**
- * Who may change the models: the member accounts listed in `app.admin.account-ids`
- * (ADMIN_ACCOUNT_IDS, account IDs separated by commas). Nobody when it is empty.
+ * Who may change the models: whoever holds an admin session, issued after a Google login with an
+ * address in `app.admin.emails` (ADMIN_EMAILS, separated by commas). Nobody when it is empty.
+ * The service account and session play no part (CHAT BE 5-1-1).
  */
 @Component
 class Admins(
     properties: AppProperties,
+    private val oauth: OAuthService,
+    private val cookies: Cookies,
 ) {
     /** Tests set it directly. */
     @Volatile
-    var ids: Set<UUID> =
-        properties.admin.accountIds
+    var emails: Set<String> =
+        properties.admin.emails
             .split(",")
-            .map { it.trim() }
+            .map { it.trim().lowercase() }
             .filter { it.isNotEmpty() }
-            .mapNotNull { value ->
-                runCatching { UUID.fromString(value) }
-                    .onFailure {
-                        LoggerFactory
-                            .getLogger(
-                                Admins::class.java,
-                            ).warn("ADMIN_ACCOUNT_IDS: not an account ID, skipped: {}", value)
-                    }.getOrNull()
-            }.toSet()
+            .toSet()
+
+    fun isAdmin(
+        email: String?,
+        verified: Boolean,
+    ) = verified && email != null && email.lowercase() in emails
+
+    /** The admin session cookie: the signed address and when it ends. */
+    fun startSession(
+        email: String,
+        response: HttpServletResponse,
+        now: Instant = Instant.now(),
+    ) {
+        val token = oauth.seal("${email.lowercase()}|${now.plus(SESSION).epochSecond}")
+        cookies.setAdminSession(response, token, SESSION)
+    }
 
     /** Anyone else is told the page does not exist (CHAT BE 5-1-1). */
-    fun require(identity: Identity) {
-        if (identity.isGuest || identity.accountId !in ids) throw ApiException("not_found", HttpStatus.NOT_FOUND, message = "not found")
+    fun require(request: HttpServletRequest) {
+        val (email, expires) =
+            oauth.unseal(cookies.read(request, Cookies.ADMIN_SESSION))?.split('|')?.takeIf { it.size == 2 } ?: throw notFound()
+        val alive = (expires.toLongOrNull() ?: 0) > Instant.now().epochSecond
+        if (!alive || email !in emails) throw notFound()
+    }
+
+    /** Ends the admin login at once; with none it is a no-op (CHAT BE 4-2-11). */
+    fun endSession(response: HttpServletResponse) = cookies.clearAdminSession(response)
+
+    private fun notFound() = ApiException("not_found", HttpStatus.NOT_FOUND, message = "not found")
+
+    companion object {
+        val SESSION: Duration = Duration.ofHours(2)
     }
 }
 
@@ -154,8 +180,8 @@ class ChatModelAdminController(
     private val admins: Admins,
 ) {
     @GetMapping
-    fun list(identity: Identity): AdminModelsResponse {
-        admins.require(identity)
+    fun list(request: HttpServletRequest): AdminModelsResponse {
+        admins.require(request)
         return AdminModelsResponse(
             models.all().map { AdminModel(it.id, it.displayName, it.provider, it.creditsPerTurn, it.enabled, it.isDefault) },
         )
@@ -163,11 +189,11 @@ class ChatModelAdminController(
 
     @PatchMapping("/{model_id}")
     fun update(
-        identity: Identity,
+        request: HttpServletRequest,
         @PathVariable("model_id") id: String,
         @RequestBody body: AdminModelUpdate,
     ): ResponseEntity<Void> {
-        admins.require(identity)
+        admins.require(request)
         val name = body.name?.filterNot { it.isISOControl() }?.trim()
         val errors =
             listOfNotNull(
@@ -178,6 +204,18 @@ class ChatModelAdminController(
             )
         if (errors.isNotEmpty()) throw ApiException.invalidInput(*errors.toTypedArray())
         models.update(id, name, body.creditsPerTurn, body.enabled, body.isDefault == true)
+        return ResponseEntity.noContent().build()
+    }
+}
+
+@RestController
+@RequestMapping("/api/v1/admin")
+class AdminSessionController(
+    private val admins: Admins,
+) {
+    @PostMapping("/logout")
+    fun logout(response: HttpServletResponse): ResponseEntity<Void> {
+        admins.endSession(response)
         return ResponseEntity.noContent().build()
     }
 }

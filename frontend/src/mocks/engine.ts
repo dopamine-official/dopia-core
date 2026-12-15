@@ -92,6 +92,8 @@ export type State = {
   attendance?: Record<string, string>;
   // The chat models, as an admin left them (CHAT BE 3-2-7).
   models?: StoredModel[];
+  // The admin login, apart from the member's (CHAT BE 5-1-1).
+  admin_session?: boolean;
 };
 export type StoredModel = {
   id: string;
@@ -505,9 +507,15 @@ export function setRoomModel(state: State, roomId: string, modelId: string) {
   if (!model.enabled) throw new ApiError("model_disabled", 409);
   room.model_id = model.id;
 }
-/** The preview has no admin list: every member is one, a guest is not (CHAT BE 5-1-1). */
+/** The preview signs the admin in without Google and never lets it lapse (CHAT BE 5-1-1). */
 function admin(state: State) {
-  if (account(state).is_guest) throw new ApiError("not_found", 404);
+  if (!state.admin_session) throw new ApiError("not_found", 404);
+}
+export function adminLogin(state: State) {
+  state.admin_session = true;
+}
+export function adminLogout(state: State) {
+  state.admin_session = false;
 }
 export function adminModels(state: State) {
   admin(state);

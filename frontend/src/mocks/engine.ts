@@ -8,6 +8,7 @@ import {
 import { ageConfig, regionToday, type Locale } from "@/i18n";
 import { sceneTag } from "@/lib/scene-images";
 import { consentItems } from "./consents";
+import { dashboardRows } from "./dashboard";
 import {
   characters,
   characterInfo,
@@ -516,6 +517,13 @@ export function adminLogin(state: State) {
 }
 export function adminLogout(state: State) {
   state.admin_session = false;
+}
+/** CHAT BE 4-2-13, with made-up rows. */
+export function adminMetric(state: State, metric: string, page: number) {
+  admin(state);
+  const rows = dashboardRows[metric];
+  if (!rows) throw new ApiError("not_found", 404);
+  return { rows: rows(page) };
 }
 export function adminModels(state: State) {
   admin(state);

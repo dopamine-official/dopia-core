@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, request } from "@/lib/api";
 import { adminModelsSchema, ApiError, type AdminModel } from "@/lib/contracts";
@@ -7,8 +7,26 @@ import { errorMessageKey } from "@/lib/errors";
 import { ProviderLogo } from "./model-picker";
 import { useSession } from "./providers";
 import { ErrorState, Loading } from "./ui";
+import {
+  Dashboard,
+  noTrace,
+  refreshDashboard,
+  usePersisted,
+  type Env,
+} from "./admin-dashboard";
 
-/** The admin's models: on or off, name, price, default (CHAT web 2-2-8). */
+// The dashboard comes first; the models are one section of the menu (CHAT web 2-2-8).
+const MENUS = [
+  ["performance", "성과 지표"],
+  ["cost", "비용 지표"],
+  ["incidents", "장애 지표"],
+  ["users", "유저 트레이싱"],
+  ["paths", "화면별 이탈률"],
+  ["feedback", "유저 피드백"],
+  ["models", "모델 관리"],
+] as const;
+
+/** The admin screen: its menu, the models and the dashboard (CHAT web 2-2-8). */
 export function AdminModels() {
   const { t, account, notice } = useSession();
   const query = useQueryClient();
@@ -21,10 +39,37 @@ export function AdminModels() {
     retry: false,
   });
   const [busy, setBusy] = useState(false);
+  const [menu, setMenu] = usePersisted("admin_menu", "performance");
+  const [folded, setFolded] = usePersisted("admin_menu_folded", "");
+  const [theme, setTheme] = usePersisted("admin_theme", "dark");
+  const [env, setEnv] = useState<Env>("dev");
+  const [trace, setTrace] = useState(noTrace);
+  const [refreshing, setRefreshing] = useState(false);
+  // A metric refused with 404: the models are read again, and only if the session is gone
+  // too does the login show; otherwise that metric alone shows its failure (CHAT web 2-2-8).
+  const lost = useCallback(
+    () => void query.invalidateQueries({ queryKey: ["admin_models"] }),
+    [query],
+  );
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.code === "KeyB") {
+        event.preventDefault();
+        if (!event.repeat) setFolded(folded ? "" : "1");
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [folded, setFolded]);
   // No admin session, or it lapsed: sign in first (CHAT web 2-2-8).
   if (result.error instanceof ApiError && result.error.status === 404)
     return (
-      <AdminLogin signedIn={() => query.invalidateQueries({ queryKey: key })} />
+      <AdminLogin
+        signedIn={async () => {
+          await query.resetQueries({ queryKey: ["admin_metric"] });
+          await query.invalidateQueries({ queryKey: key });
+        }}
+      />
     );
   // One changed field per request; the list is read again either way, so a refused
   // change shows what is saved.
@@ -45,51 +90,151 @@ export function AdminModels() {
       setBusy(false);
     }
   };
+  const current = MENUS.find(([id]) => id === menu) ?? MENUS[0];
   return (
-    <main id="main" className="admin_page">
-      <div className="admin_head">
-        <h1>{t("chat.admin.title")}</h1>
-        <button
-          className="button"
-          onClick={() =>
-            void request("/admin/logout", { method: "POST" })
-              .catch((error) => notice(t(errorMessageKey(error))))
-              .finally(() => query.invalidateQueries({ queryKey: key }))
-          }
-        >
-          {t("chat.admin.logout")}
-        </button>
-      </div>
-      {result.isPending ? (
-        <Loading />
-      ) : result.isError ? (
-        <ErrorState retry={() => void result.refetch()} error={result.error} />
-      ) : (
-        <table className="admin_models">
-          <thead>
-            <tr>
-              <th />
-              <th>{t("chat.admin.id")}</th>
-              <th>{t("chat.admin.name")}</th>
-              <th>{t("chat.admin.credits")}</th>
-              <th>{t("chat.admin.enabled")}</th>
-              <th>{t("chat.admin.default")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {result.data.models.map((model) => (
-              // Remounted when the saved values change, so a refused edit goes back to them.
-              <Row
-                key={`${model.id}:${model.name}:${model.credits_per_turn}`}
-                model={model}
-                busy={busy}
-                change={change}
-              />
-            ))}
-          </tbody>
-        </table>
-      )}
-    </main>
+    <div
+      className={`admin_shell${folded ? " folded" : ""}${theme === "light" ? " light" : ""}`}
+    >
+      <nav className="admin_nav" aria-label="관리자 메뉴">
+        <div className="admin_brand">
+          <button
+            className="admin_toggle"
+            aria-label="메뉴"
+            aria-expanded={!folded}
+            onClick={() => setFolded(folded ? "" : "1")}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 7h16M4 12h16M4 17h16" />
+            </svg>
+          </button>
+          {!folded && <strong>dopia 관리자</strong>}
+        </div>
+        {!folded && (
+          <>
+            <select
+              className="admin_env"
+              aria-label="환경"
+              value={env}
+              onChange={(event) => setEnv(event.target.value as Env)}
+            >
+              <option value="dev">dev</option>
+              <option value="prod">prod</option>
+            </select>
+            <div className="admin_menu">
+              {MENUS.map(([id, label]) => (
+                <button
+                  key={id}
+                  aria-current={id === current[0] ? "page" : undefined}
+                  onClick={() => setMenu(id)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+      </nav>
+      <main id="main" className="admin_main">
+        <div className="admin_head">
+          <h1>
+            {current[0] === "models" ? t("chat.admin.title") : current[1]}
+          </h1>
+          <div className="admin_head_buttons">
+            <button
+              className="admin_icon"
+              aria-label={theme === "light" ? "다크 모드" : "라이트 모드"}
+              title={theme === "light" ? "다크 모드" : "라이트 모드"}
+              onClick={() => setTheme(theme === "light" ? "dark" : "light")}
+            >
+              {theme === "light" ? (
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />
+                </svg>
+              ) : (
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="4" />
+                  <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+                </svg>
+              )}
+            </button>
+            {current[0] !== "models" && (
+              <button
+                className="admin_icon"
+                aria-label="새로고침"
+                title="새로고침"
+                disabled={refreshing}
+                onClick={() => {
+                  setRefreshing(true);
+                  void refreshDashboard(query).finally(() =>
+                    setRefreshing(false),
+                  );
+                }}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5" />
+                </svg>
+              </button>
+            )}
+            <button
+              className="button"
+              onClick={() =>
+                void request("/admin/logout", { method: "POST" })
+                  .catch((error) => notice(t(errorMessageKey(error))))
+                  .finally(() => query.invalidateQueries({ queryKey: key }))
+              }
+            >
+              {t("chat.admin.logout")}
+            </button>
+          </div>
+        </div>
+        {current[0] !== "models" ? (
+          <div className="admin_stack">
+            <Dashboard
+              menu={current[0]}
+              env={env}
+              lost={lost}
+              trace={trace}
+              setTrace={setTrace}
+              traceUser={(uid) => {
+                setTrace({ ...noTrace, uid });
+                setMenu("users");
+              }}
+            />
+          </div>
+        ) : result.isPending ? (
+          <Loading />
+        ) : result.isError ? (
+          <ErrorState
+            retry={() => void result.refetch()}
+            error={result.error}
+          />
+        ) : (
+          <table className="admin_models">
+            <thead>
+              <tr>
+                <th />
+                <th>{t("chat.admin.id")}</th>
+                <th>{t("chat.admin.name")}</th>
+                <th>{t("chat.admin.credits")}</th>
+                <th>{t("chat.admin.enabled")}</th>
+                <th>{t("chat.admin.default")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {result.data.models.map((model) => (
+                // Remounted when the saved values change, so a refused edit goes back to them.
+                <Row
+                  key={`${model.id}:${model.name}:${model.credits_per_turn}`}
+                  model={model}
+                  busy={busy}
+                  change={change}
+                />
+              ))}
+            </tbody>
+          </table>
+        )}
+      </main>
+    </div>
   );
 }
 

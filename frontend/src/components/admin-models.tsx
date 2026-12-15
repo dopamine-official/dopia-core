@@ -40,6 +40,7 @@ export function AdminModels() {
   const [busy, setBusy] = useState(false);
   const [menu, setMenu] = usePersisted("admin_menu", "performance");
   const [folded, setFolded] = usePersisted("admin_menu_folded", "");
+  const [theme, setTheme] = usePersisted("admin_theme", "dark");
   const [env, setEnv] = useState<Env>("dev");
   const [trace, setTrace] = useState(noTrace);
   const [refreshing, setRefreshing] = useState(false);
@@ -90,7 +91,9 @@ export function AdminModels() {
   };
   const current = MENUS.find(([id]) => id === menu) ?? MENUS[0];
   return (
-    <div className={folded ? "admin_shell folded" : "admin_shell"}>
+    <div
+      className={`admin_shell${folded ? " folded" : ""}${theme === "light" ? " light" : ""}`}
+    >
       <nav className="admin_nav" aria-label="관리자 메뉴">
         <div className="admin_brand">
           <button
@@ -136,9 +139,17 @@ export function AdminModels() {
             {current[0] === "models" ? t("chat.admin.title") : current[1]}
           </h1>
           <div className="admin_head_buttons">
+            <button
+              className="button"
+              onClick={() => setTheme(theme === "light" ? "dark" : "light")}
+            >
+              {theme === "light" ? "다크 모드" : "라이트 모드"}
+            </button>
             {current[0] !== "models" && (
               <button
-                className="button"
+                className="admin_icon"
+                aria-label="새로고침"
+                title="새로고침"
                 disabled={refreshing}
                 onClick={() => {
                   setRefreshing(true);
@@ -147,7 +158,9 @@ export function AdminModels() {
                   );
                 }}
               >
-                새로고침
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5" />
+                </svg>
               </button>
             )}
             <button

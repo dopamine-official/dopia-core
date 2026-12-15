@@ -3064,7 +3064,7 @@ body:has(.ce_app) .toast.visible {
 }
 .admin_login p {
   margin: 0;
-  color: #ff8a80;
+  color: var(--a-bad);
 }
 .admin_login .provider {
   width: 100%;
@@ -3095,8 +3095,8 @@ body:has(.ce_app) .toast.visible {
   width: 100%;
   height: 36px;
   padding: 0 10px;
-  border: 1px solid #3a3834;
-  background: #1f1e1c;
+  border: 1px solid var(--a-input-line);
+  background: var(--a-input);
   border-radius: 8px;
   color: var(--ink);
 }
@@ -3269,7 +3269,7 @@ body:has(.ce_app) .toast.visible {
   padding: 0 10px;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: #1f1e1c;
+  background: var(--a-input);
   color: var(--ink);
 }
 .admin_menu {
@@ -3348,7 +3348,7 @@ body:has(.ce_app) .toast.visible {
   padding: 16px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: #1b1a19;
+  background: var(--a-panel);
 }
 .admin_card h3,
 .admin_card_label {
@@ -3375,7 +3375,7 @@ body:has(.ce_app) .toast.visible {
   font-variant-numeric: tabular-nums;
 }
 .admin_bad {
-  color: #ff8a80;
+  color: var(--a-bad);
 }
 .admin_legend {
   display: flex;
@@ -3438,15 +3438,15 @@ body:has(.ce_app) .toast.visible {
   cursor: pointer;
 }
 .admin_table tr.link:hover td {
-  background: #232220;
+  background: var(--a-hover);
 }
 .admin_table tr.picked td {
-  background: #1a2e24;
+  background: var(--a-on);
 }
 .admin_day td {
   position: sticky;
   top: 0;
-  background: #232220;
+  background: var(--a-hover);
   font-weight: 700;
 }
 .admin_gap td {
@@ -3455,7 +3455,7 @@ body:has(.ce_app) .toast.visible {
   border-bottom: 0;
 }
 .admin_tl_bad td {
-  color: #ff8a80;
+  color: var(--a-bad);
 }
 .admin_tl_screen td {
   font-weight: 700;
@@ -3468,13 +3468,13 @@ body:has(.ce_app) .toast.visible {
   min-width: 38px;
   padding: 2px 8px;
   border-radius: 10px;
-  background: #2a2826;
+  background: var(--a-soft);
   font-size: 11px;
   font-weight: 700;
   text-align: center;
 }
 .admin_kind[data-k="screen"] {
-  background: #1a2e24;
+  background: var(--a-on);
 }
 .admin_search {
   display: flex;
@@ -3488,7 +3488,7 @@ body:has(.ce_app) .toast.visible {
   padding: 0 12px;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: #1f1e1c;
+  background: var(--a-input);
   color: var(--ink);
 }
 .admin_person {
@@ -3566,7 +3566,7 @@ body:has(.ce_app) .toast.visible {
   padding: 8px 14px;
   border: 0;
   border-radius: 8px;
-  background: #2a2826;
+  background: var(--a-soft);
   color: var(--ink);
   font: inherit;
   font-size: 13px;
@@ -3580,7 +3580,7 @@ button.admin_node[aria-expanded="true"] {
   outline: 2px solid var(--green);
 }
 .admin_node[data-k="screen"] {
-  background: #1a2e24;
+  background: var(--a-on);
 }
 .admin_node[data-k="modal"] {
   background: none;
@@ -3588,7 +3588,7 @@ button.admin_node[aria-expanded="true"] {
   font-weight: 500;
 }
 .admin_node[data-k="bad"] {
-  color: #ff8a80;
+  color: var(--a-bad);
 }
 .admin_node[data-k="mile"] {
   background: var(--green);
@@ -3596,7 +3596,7 @@ button.admin_node[aria-expanded="true"] {
   border-radius: 16px;
 }
 .admin_node_bad {
-  box-shadow: inset 0 0 0 2px #ff8a80;
+  box-shadow: inset 0 0 0 2px var(--a-bad);
 }
 .admin_acts {
   display: flex;
@@ -3606,7 +3606,7 @@ button.admin_node[aria-expanded="true"] {
   margin-top: 8px;
   padding: 10px 12px;
   border-radius: 8px;
-  background: #232220;
+  background: var(--a-hover);
 }
 .admin_act {
   padding: 4px 10px;
@@ -3628,14 +3628,14 @@ button.admin_node[aria-expanded="true"] {
   padding: 14px;
   border: 0;
   border-radius: 12px;
-  background: #2a2826;
+  background: var(--a-soft);
   color: var(--ink);
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
 .admin_char[aria-pressed="true"] {
-  background: #1a2e24;
+  background: var(--a-on);
   box-shadow: inset 0 0 0 2px var(--green);
 }
 .admin_turns {
@@ -3654,7 +3654,7 @@ button.admin_node[aria-expanded="true"] {
   max-width: min(640px, 88%);
   padding: 10px 14px;
   border-radius: 14px;
-  background: #2a2826;
+  background: var(--a-soft);
   font-size: 13px;
   line-height: 1.55;
   white-space: pre-wrap;
@@ -3662,7 +3662,7 @@ button.admin_node[aria-expanded="true"] {
 }
 .admin_bubble.user {
   align-self: flex-end;
-  background: #1a2e24;
+  background: var(--a-on);
 }
 .admin_bubble_who {
   display: block;
@@ -3684,7 +3684,7 @@ button.admin_node[aria-expanded="true"] {
   padding: 0 10px;
   border: 0;
   border-radius: 8px;
-  background: #2a2826;
+  background: var(--a-soft);
   color: var(--ink);
   font: inherit;
   font-size: 13px;
@@ -3721,7 +3721,7 @@ button.admin_node[aria-expanded="true"] {
   min-height: 34px;
   padding: 8px 14px;
   border-radius: 8px;
-  background: #2a2826;
+  background: var(--a-soft);
   font-size: 13px;
   font-weight: 700;
   white-space: nowrap;
@@ -3756,7 +3756,7 @@ button.admin_node[aria-expanded="true"] {
 }
 .admin_drop {
   font-weight: 700;
-  color: #ff8a80;
+  color: var(--a-bad);
   font-variant-numeric: tabular-nums;
 }
 .admin_more {
@@ -3781,4 +3781,78 @@ button.admin_node[aria-expanded="true"] {
   margin: 0;
   font-size: 13px;
   color: var(--muted);
+}
+/* Dark by default like the site; the admin can switch to light (CHAT web 3-3-4). */
+.admin_shell,
+.admin_page {
+  --a-panel: #1b1a19;
+  --a-soft: #2a2826;
+  --a-hover: #232220;
+  --a-on: #1a2e24;
+  --a-input: #1f1e1c;
+  --a-input-line: #3a3834;
+  --a-bad: #ff8a80;
+}
+.admin_shell {
+  background: var(--bg);
+  color: var(--ink);
+}
+.admin_shell.light {
+  color-scheme: light;
+  --bg: #f7f6f3;
+  --ink: #1f1e1c;
+  --muted: #6b6761;
+  --line: #e2dfda;
+  --a-panel: #ffffff;
+  --a-soft: #efede9;
+  --a-hover: #f1efeb;
+  --a-on: #dff3ea;
+  --a-input: #ffffff;
+  --a-input-line: #d6d2cc;
+  --a-bad: #c62828;
+}
+.admin_shell.light .button:not(.primary) {
+  border-color: var(--a-input-line);
+  background: var(--a-panel);
+  color: var(--ink);
+}
+.admin_shell.light .button:not(.primary):hover:not(:disabled) {
+  background: var(--a-hover);
+}
+/* The provider marks are drawn white for the dark site. */
+.admin_shell.light .provider_logo {
+  filter: invert(1) hue-rotate(180deg);
+}
+html:has(.admin_shell.light) {
+  background: #f7f6f3;
+}
+.admin_icon {
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+}
+.admin_icon:hover {
+  background: var(--a-hover);
+}
+.admin_icon svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.admin_head_buttons {
+  align-items: center;
+}
+.admin_icon:disabled {
+  opacity: 0.4;
+  cursor: default;
 }

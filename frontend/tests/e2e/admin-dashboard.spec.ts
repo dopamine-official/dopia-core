@@ -65,6 +65,10 @@ test("the admin reads each dashboard menu", async ({ page }) => {
     page.locator(".admin_detail_title", { hasText: "약관 동의 창" }),
   ).toBeVisible();
 
+  // Light mode, kept like the menu.
+  await page.getByRole("button", { name: "라이트 모드" }).click();
+  await expect(page.locator(".admin_shell")).toHaveClass(/light/);
+
   // The menu and the tab picked stay after a reload.
   await menu(page, "비용 지표");
   await page.reload();
@@ -73,6 +77,9 @@ test("the admin reads each dashboard menu", async ({ page }) => {
     "aria-selected",
     "true",
   );
+  await expect(page.locator(".admin_shell")).toHaveClass(/light/);
+  await page.getByRole("button", { name: "다크 모드" }).click();
+  await expect(page.locator(".admin_shell")).not.toHaveClass(/light/);
 });
 
 // CHAT-WEB-60

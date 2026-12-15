@@ -17,7 +17,7 @@ function reads(page: Page) {
 async function signInAdmin(page: Page) {
   await page.goto("/admin");
   await page.getByRole("button", { name: "구글로 로그인" }).click();
-  await expect(page.getByRole("heading", { name: "모델" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "성과 지표" })).toBeVisible();
 }
 const menu = (page: Page, name: string) =>
   page.getByRole("navigation").getByRole("button", { name }).click();
@@ -25,10 +25,8 @@ const menu = (page: Page, name: string) =>
 // CHAT-WEB-59
 test("the admin reads each dashboard menu", async ({ page }) => {
   const seen = reads(page);
+  // The dashboard is the first screen.
   await signInAdmin(page);
-  expect(seen).toHaveLength(0);
-  await menu(page, "성과 지표");
-  await expect(page.getByRole("heading", { name: "성과 지표" })).toBeVisible();
   await expect(
     page.locator(".admin_card", { hasText: "일간 활성 사용자" }),
   ).toContainText("12명");
@@ -86,12 +84,26 @@ test("a failed metric fails alone, a lapsed session asks for the login", async (
     { path: "/api/v1/admin/dashboard/summary", status: 404 },
   ]);
   await signInAdmin(page);
+  // A 404 with the session still there fails only that metric.
+  await expect(
+    page.locator(".admin_card", { hasText: "일간 활성 사용자" }),
+  ).toContainText("불러오지 못했습니다.");
+  await expect(
+    page.locator(".admin_card", { hasText: "활성화율" }),
+  ).toContainText("55%");
   await menu(page, "비용 지표");
   await page.getByRole("tab", { name: "AI" }).click();
   await expect(
     page.locator(".admin_card", { hasText: "AI 비용" }),
   ).toContainText("불러오지 못했습니다.");
   await expect(page.getByRole("img", { name: /AI 토큰/ })).toBeVisible();
+  // With the session gone as well, the login shows.
+  await page.evaluate(() =>
+    (window as unknown as { e2eStubs: object[] }).e2eStubs.push({
+      path: "/api/v1/admin/chat-models",
+      status: 404,
+    }),
+  );
   await menu(page, "성과 지표");
   await expect(
     page.getByRole("heading", { name: "관리자 로그인" }),

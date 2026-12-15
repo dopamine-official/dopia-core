@@ -48,6 +48,11 @@ test("a member picks the room's model, and an admin turns one off", async ({
   // The admin signs in and gives it a price and turns it off.
   await page.goto("/admin");
   await page.getByRole("button", { name: "구글로 로그인" }).click();
+  // The dashboard opens first; the models are a section of the menu.
+  await page
+    .getByRole("navigation")
+    .getByRole("button", { name: "모델 관리" })
+    .click();
   await expect(page.getByRole("row")).toHaveCount(4);
   // The default stays on; a model that is off cannot become the default.
   await expect(page.getByLabel("deepseek_low 켜짐")).toBeDisabled();
@@ -90,14 +95,14 @@ test("the admin screen stays Korean on another site language", async ({
   await page.evaluate(() => localStorage.setItem("dopia:locale", "en-US"));
   await page.goto("/admin");
   await page.getByRole("button", { name: "구글로 로그인" }).click();
-  await expect(page.getByRole("heading", { name: "모델" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "성과 지표" })).toBeVisible();
   // Logging out goes back to the login screen.
   await page.getByRole("button", { name: "로그아웃" }).click();
   await expect(
     page.getByRole("heading", { name: "관리자 로그인" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "구글로 로그인" }).click();
-  await expect(page.getByRole("heading", { name: "모델" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "성과 지표" })).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("lang", "ko-KR");
   // The saved choice is untouched, so other pages are still English.
   await page.goto("/");

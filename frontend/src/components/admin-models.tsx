@@ -15,13 +15,14 @@ import {
   type Env,
 } from "./admin-dashboard";
 
+// The dashboard comes first; the models are one section of the menu (CHAT web 2-2-8).
 const MENUS = [
-  ["models", "모델 관리"],
   ["performance", "성과 지표"],
   ["cost", "비용 지표"],
   ["incidents", "장애 지표"],
   ["users", "유저 트레이싱"],
   ["paths", "화면별 이탈률"],
+  ["models", "모델 관리"],
 ] as const;
 
 /** The admin screen: its menu, the models and the dashboard (CHAT web 2-2-8). */
@@ -37,14 +38,17 @@ export function AdminModels() {
     retry: false,
   });
   const [busy, setBusy] = useState(false);
-  const [menu, setMenu] = usePersisted("admin_menu", "models");
+  const [menu, setMenu] = usePersisted("admin_menu", "performance");
   const [folded, setFolded] = usePersisted("admin_menu_folded", "");
   const [env, setEnv] = useState<Env>("dev");
   const [trace, setTrace] = useState(noTrace);
   const [refreshing, setRefreshing] = useState(false);
-  // A metric refused with 404: the session is gone, so the login shows (CHAT web 2-2-8).
-  const [lostSession, setLostSession] = useState(false);
-  const lost = useCallback(() => setLostSession(true), []);
+  // A metric refused with 404: the models are read again, and only if the session is gone
+  // too does the login show; otherwise that metric alone shows its failure (CHAT web 2-2-8).
+  const lost = useCallback(
+    () => void query.invalidateQueries({ queryKey: ["admin_models"] }),
+    [query],
+  );
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.code === "KeyB") {
@@ -56,14 +60,10 @@ export function AdminModels() {
     return () => window.removeEventListener("keydown", onKey);
   }, [folded, setFolded]);
   // No admin session, or it lapsed: sign in first (CHAT web 2-2-8).
-  if (
-    lostSession ||
-    (result.error instanceof ApiError && result.error.status === 404)
-  )
+  if (result.error instanceof ApiError && result.error.status === 404)
     return (
       <AdminLogin
         signedIn={async () => {
-          setLostSession(false);
           await query.resetQueries({ queryKey: ["admin_metric"] });
           await query.invalidateQueries({ queryKey: key });
         }}

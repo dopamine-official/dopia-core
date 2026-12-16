@@ -56,22 +56,6 @@
     "cost": "{credits} 크레딧",
     "disabled": "이 모델은 비활성화되었어요. 다른 모델로 교체하고 다시 시도해주세요."
   },
-  "admin": {
-    "title": "모델",
-    "id": "모델 ID",
-    "name": "표시 이름",
-    "credits": "턴당 크레딧",
-    "enabled": "켜짐",
-    "default": "기본",
-    "name_of": "{id} 표시 이름",
-    "credits_of": "{id} 턴당 크레딧",
-    "enabled_of": "{id} 켜짐",
-    "default_of": "{id} 기본 모델",
-    "login_title": "관리자 로그인",
-    "login_button": "구글로 로그인",
-    "denied": "잘못된 접근입니다.",
-    "logout": "로그아웃"
-  },
   "exit_feedback": {
     "title": "오늘 대화는 어땠어요?",
     "score": "{n}점",

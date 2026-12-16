@@ -74,14 +74,7 @@ app:
     attendance: ${CREDITS_ATTENDANCE:100}
     free_valid_days: ${CREDITS_FREE_VALID_DAYS:30}
   admin:
-    emails: ${ADMIN_EMAILS:}
-  dashboard:
-    posthog_api_host: ${POSTHOG_API_HOST:https://us.posthog.com}
-    posthog_personal_api_key: ${POSTHOG_PERSONAL_API_KEY:}
-    posthog_prod_project_id: ${POSTHOG_PROD_PROJECT_ID:}
-    gcp_service_account_json: ${GCP_SERVICE_ACCOUNT_JSON:}
-    gcp_billing_project_id: ${GCP_BILLING_PROJECT_ID:}
-    gcp_billing_table: ${GCP_BILLING_TABLE:project-9adb5d79-50fa-4c83-839.billing_export.gcp_billing_export_v1_01E0A0_59ACD9_E295F5}
+    api_key: ${ADMIN_API_KEY:}
   posthog:
     # Same variables as chat-ai. A deployment sets only its own key; with both set (a local
     # .env.local) the dev key wins. Without a key nothing is sent.

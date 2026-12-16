@@ -912,8 +912,6 @@ export function ConsentHost() {
   // there, so it shows and is recorded on that screen, not the one being left.
   if (accountRedirect !== null && pathname !== accountRedirect.split("?")[0])
     return null;
-  // The admin screen stands apart from the service: no service terms (CHAT web 2-2-8).
-  if (pathname === "/admin" || pathname.startsWith("/admin/")) return null;
   // A new showing (a new required version) starts with nothing checked.
   return account.consent_required ? <Consent /> : null;
 }

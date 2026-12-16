@@ -388,59 +388,6 @@ export const handlers = [
       return new HttpResponse(null, { status: 204 });
     }),
   ),
-  http.post(
-    "/api/v1/mock/admin_login",
-    guarded(async (req) => {
-      await run(req, (state) => engine.adminLogin(state));
-      return new HttpResponse(null, { status: 204 });
-    }),
-  ),
-  http.post(
-    "/api/v1/admin/logout",
-    guarded(async (req) => {
-      await run(req, (state) => engine.adminLogout(state));
-      return new HttpResponse(null, { status: 204 });
-    }),
-  ),
-  http.get(
-    "/api/v1/admin/dashboard/:metric",
-    guarded(async (req, params) => {
-      const page = Number(new URL(req.url).searchParams.get("page") ?? 1);
-      return HttpResponse.json(
-        await run(req, (state) =>
-          engine.adminMetric(state, String(params.metric), page),
-        ),
-      );
-    }),
-  ),
-  http.get(
-    "/api/v1/admin/exit-feedback",
-    guarded(async (req) =>
-      HttpResponse.json(
-        await run(req, (state) => engine.adminExitFeedback(state)),
-      ),
-    ),
-  ),
-  http.put(
-    "/api/v1/admin/exit-feedback",
-    guarded(async (req) => {
-      const input = z
-        .object({
-          enabled: z.boolean(),
-          min_turns: z.number().int().min(1).max(999),
-          rollout_pct: z.number().int().min(0).max(100),
-        })
-        .parse(await req.json());
-      await run(req, (state) => engine.setAdminExitFeedback(state, input));
-      return new HttpResponse(null, { status: 204 });
-    }),
-  ),
-  http.get(
-    "/api/v1/admin/chat-models",
-    guarded(async (req) =>
-      HttpResponse.json(await run(req, (state) => engine.adminModels(state))),
-    ),
-  ),
   http.patch(
     "/api/v1/admin/chat-models/:model_id",
     guarded(async (req, params) => {

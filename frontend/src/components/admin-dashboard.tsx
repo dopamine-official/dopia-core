@@ -263,7 +263,7 @@ function Chart({
   );
   return (
     <>
-      {lines && (
+      {lines && series.length > 1 && (
         <div className="admin_legend">
           {series.map((s, i) => (
             <span key={s.field}>
@@ -303,9 +303,12 @@ function Plot({
   const [W, H, left, top] = [800, 260, 52, 20];
   const [right, bottom] = [W - 12, H - 28];
   const value = (row: Row, field: string) => Number(row[field]) || 0;
-  const max = niceMax(
-    Math.max(...rows.flatMap((row) => series.map((s) => value(row, s.field)))),
-  );
+  const values = rows.flatMap((row) => series.map((s) => value(row, s.field)));
+  const peak = Math.max(...values);
+  // Counts get whole-number ticks: the top is 4 nice whole steps, never 0.5 people.
+  const max = values.every(Number.isInteger)
+    ? 4 * niceMax(Math.ceil(peak / 4))
+    : niceMax(peak);
   const y = (v: number) => bottom - (v / max) * (bottom - top);
   const n = rows.length;
   const band = (right - left) / n;
@@ -361,8 +364,8 @@ function Plot({
                   key={i}
                   cx={x(i)}
                   cy={y(value(row, s.field))}
-                  r={3}
-                  fill="currentColor"
+                  r={8}
+                  fill="transparent"
                 >
                   <title>{`${row.day}\n${s.name} ${num(row[s.field])}${unit}`}</title>
                 </circle>
@@ -383,7 +386,7 @@ function Plot({
                 >
                   <title>{`${row.day}\n${num(v)}${unit}`}</title>
                 </rect>
-                {n <= 14 && (
+                {v !== 0 && (
                   <text
                     className="admin_val"
                     x={x(i)}
@@ -552,11 +555,7 @@ function Performance() {
           lines
           unit="명"
           label="최근 30일 동안의 일별 활성 사용자 수 선 차트"
-          series={[
-            { field: "dau", name: "화면을 본 사용자" },
-            { field: "dau_member", name: "그중 회원" },
-            { field: "chatters", name: "채팅한 사용자" },
-          ]}
+          series={[{ field: "dau", name: "화면을 본 사용자" }]}
         />
       </Section>
       <Section title="일별 신규 가입 (최근 30일)">

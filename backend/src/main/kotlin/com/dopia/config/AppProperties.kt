@@ -20,27 +20,11 @@ data class AppProperties(
     val character: Character = Character(),
     val credits: Credits = Credits(),
     val admin: Admin = Admin(),
-    val dashboard: Dashboard = Dashboard(),
 ) {
     /** CHAT 6-3. */
     data class Admin(
-        /** Google addresses that may sign in to /admin; see Admins. */
-        val emails: String = "",
-    )
-
-    /** Where the admin dashboard reads its metrics (CHAT BE 4-2-13, 6). A missing value fails only its metrics. */
-    data class Dashboard(
-        val posthogApiHost: String = "https://us.posthog.com",
-        /** A personal API key with query read access to both projects. */
-        val posthogPersonalApiKey: String = "",
-        val posthogProdProjectId: String = "",
-        /** The whole service account key JSON; it needs BigQuery read and job access. */
-        val gcpServiceAccountJson: String = "",
-        /** The project BigQuery runs the query in. */
-        val gcpBillingProjectId: String = "",
-        val gcpBillingTable: String = "project-9adb5d79-50fa-4c83-839.billing_export.gcp_billing_export_v1_01E0A0_59ACD9_E295F5",
-        val bigqueryHost: String = "https://bigquery.googleapis.com",
-        val timeout: Duration = Duration.ofSeconds(60),
+        /** The key the admin app sends; see Admins. */
+        val apiKey: String = "",
     )
 
     data class Cookie(

@@ -1,22 +1,10 @@
 import { expect, sent, signIn, test } from "./fixtures";
 
-// CHAT-WEB-49, 51, 53, 54.
+// CHAT-WEB-49, 51.
 test("a member picks the room's model, and an admin turns one off", async ({
   page,
   analytics,
 }) => {
-  // Without the admin login, /admin asks for it (CHAT web 2-2-8).
-  await page.goto("/admin");
-  await expect(
-    page.getByRole("heading", { name: "관리자 로그인" }),
-  ).toBeVisible();
-  // Apart from the service: its terms are not asked here.
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await page.goto("/admin?denied=1");
-  await expect(page.locator("main").getByRole("alert")).toHaveText(
-    "잘못된 접근입니다.",
-  );
-
   await page.goto("/");
   await signIn(page);
   await page.locator(".card_link").filter({ hasText: "겨울" }).click();
@@ -45,24 +33,16 @@ test("a member picks the room's model, and an admin turns one off", async ({
   expect(changed.properties.to_model_id).toBe("opus_low");
   expect(room).toContain(String(changed.properties.room_id));
 
-  // The admin signs in and gives it a price and turns it off.
-  await page.goto("/admin");
-  await page.getByRole("button", { name: "구글로 로그인" }).click();
-  // The dashboard opens first; the models are a section of the menu.
-  await page
-    .getByRole("navigation")
-    .getByRole("button", { name: "모델 관리" })
-    .click();
-  await expect(page.getByRole("row")).toHaveCount(4);
-  // The default stays on; a model that is off cannot become the default.
-  await expect(page.getByLabel("deepseek_low 켜짐")).toBeDisabled();
-  const credits = page.getByLabel("opus_low 턴당 크레딧");
-  await credits.fill("50");
-  await credits.press("Enter");
-  await expect(page.getByLabel("opus_low 턴당 크레딧")).toHaveValue("50");
-  await page.getByLabel("opus_low 켜짐").click();
-  await expect(page.getByLabel("opus_low 켜짐")).not.toBeChecked();
-  await expect(page.getByLabel("opus_low 기본 모델")).toBeDisabled();
+  // The operator turns it off, as the admin app does through the model API.
+  const status = await page.evaluate(async () => {
+    const response = await fetch("/api/v1/admin/chat-models/opus_low", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled: false }),
+    });
+    return response.status;
+  });
+  expect(status).toBe(204);
 
   // The room cannot send with a model that is off until another is picked.
   await page.goto(room);
@@ -84,27 +64,4 @@ test("a member picks the room's model, and an admin turns one off", async ({
   await expect(send).toBeEnabled();
   await send.click();
   await expect(page.locator(".message_wrap.assistant")).toHaveCount(2);
-});
-
-// CHAT web 2-2-8: the admin screen is Korean whatever the site language.
-test("the admin screen stays Korean on another site language", async ({
-  page,
-}) => {
-  await page.goto("/");
-  await signIn(page);
-  await page.evaluate(() => localStorage.setItem("dopia:locale", "en-US"));
-  await page.goto("/admin");
-  await page.getByRole("button", { name: "구글로 로그인" }).click();
-  await expect(page.getByRole("heading", { name: "성과 지표" })).toBeVisible();
-  // Logging out goes back to the login screen.
-  await page.getByRole("button", { name: "로그아웃" }).click();
-  await expect(
-    page.getByRole("heading", { name: "관리자 로그인" }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "구글로 로그인" }).click();
-  await expect(page.getByRole("heading", { name: "성과 지표" })).toBeVisible();
-  await expect(page.locator("html")).toHaveAttribute("lang", "ko-KR");
-  // The saved choice is untouched, so other pages are still English.
-  await page.goto("/");
-  await expect(page.locator("html")).toHaveAttribute("lang", "en-US");
 });

@@ -56,22 +56,6 @@
     "cost": "{credits} 點數",
     "disabled": "這個模型已停用。請換成其他模型後再試一次。"
   },
-  "admin": {
-    "title": "模型",
-    "id": "模型 ID",
-    "name": "顯示名稱",
-    "credits": "每回合點數",
-    "enabled": "啟用",
-    "default": "預設",
-    "name_of": "{id} 顯示名稱",
-    "credits_of": "{id} 每回合點數",
-    "enabled_of": "{id} 啟用",
-    "default_of": "{id} 預設模型",
-    "login_title": "管理者登入",
-    "login_button": "使用 Google 登入",
-    "denied": "存取無效。",
-    "logout": "登出"
-  },
   "exit_feedback": {
     "title": "今天的對話如何？",
     "score": "{n} 分",

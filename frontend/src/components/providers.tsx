@@ -368,13 +368,10 @@ export function Providers({ children }: { children: ReactNode }) {
       }),
     );
   }
-  // The admin screen is only for the operator, so it is always Korean (CHAT web 2-2-8).
-  const shown: Locale =
-    pathname === "/admin" || pathname.startsWith("/admin/") ? "ko-KR" : locale;
   useEffect(() => {
-    document.documentElement.lang = shown;
-    document.title = text(messages[shown], "common.brand");
-  }, [shown]);
+    document.documentElement.lang = locale;
+    document.title = text(messages[locale], "common.brand");
+  }, [locale]);
   function setLocale(next: Locale) {
     const resolved = resolveLocale(next);
     localStorage.setItem("dopia:locale", resolved);
@@ -385,8 +382,8 @@ export function Providers({ children }: { children: ReactNode }) {
   }
   const t = useCallback(
     (key: string, params?: Record<string, string | number>) =>
-      text(messages[shown], key, params),
-    [shown],
+      text(messages[locale], key, params),
+    [locale],
   );
   return (
     <QueryClientProvider client={query}>

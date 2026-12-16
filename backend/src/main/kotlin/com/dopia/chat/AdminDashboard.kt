@@ -570,13 +570,15 @@ val DASHBOARD_METRICS: Map<String, DashboardMetric> =
             DashboardMetric(
                 DashboardSource.USER,
                 $$"""
-                SELECT toString(uuid) AS id, formatDateTime(toTimeZone(timestamp, 'Asia/Taipei'), '%Y-%m-%d %H:%i:%S') AS ts, event,
+                SELECT id, ts, event, page, path, character_id, room_id, turn_index, reason, error_code, model, referrer, utm_source, total
+                FROM (SELECT toString(uuid) AS id, formatDateTime(toTimeZone(timestamp, 'Asia/Taipei'), '%Y-%m-%d %H:%i:%S') AS ts, event,
                   properties.page AS page, properties.$pathname AS path, properties.character_id AS character_id,
                   properties.room_id AS room_id, properties.turn_index AS turn_index, properties.reason AS reason,
                   properties.error_code AS error_code, properties.$ai_model AS model, properties.$referring_domain AS referrer,
-                  properties.utm_source AS utm_source, count() OVER () AS total
-                FROM events WHERE timestamp >= now() - INTERVAL 30 DAY AND $$THE_USER AND $$NOT_AI_DETAIL
-                ORDER BY timestamp ASC, uuid ASC LIMIT 100 OFFSET {offset}
+                  properties.utm_source AS utm_source, count() OVER () AS total,
+                  row_number() OVER (ORDER BY timestamp ASC, uuid ASC) AS rn
+                FROM events WHERE timestamp >= now() - INTERVAL 30 DAY AND $$THE_USER AND $$NOT_AI_DETAIL)
+                WHERE rn > {offset} ORDER BY rn LIMIT 100
                 """,
                 pageSize = 100,
             ),
@@ -608,16 +610,17 @@ val DASHBOARD_METRICS: Map<String, DashboardMetric> =
             DashboardMetric(
                 DashboardSource.USER,
                 $$"""
-                SELECT toString(uuid) AS id, formatDateTime(toTimeZone(timestamp, 'Asia/Taipei'), '%Y-%m-%d %H:%i:%S') AS ts,
+                SELECT id, ts, character_name, is_error, user_text, user_len, reply_text, reply_len, total
+                FROM (SELECT toString(uuid) AS id, formatDateTime(toTimeZone(timestamp, 'Asia/Taipei'), '%Y-%m-%d %H:%i:%S') AS ts,
                   properties.character_name AS character_name, is_error,
                   substringUTF8(JSONExtractString(toString(input), -1, 'content'), 1, 1000) AS user_text,
                   lengthUTF8(JSONExtractString(toString(input), -1, 'content')) AS user_len,
                   substringUTF8(JSONExtractString(toString(output_choices), 1, 'content'), 1, 1500) AS reply_text,
                   lengthUTF8(JSONExtractString(toString(output_choices), 1, 'content')) AS reply_len,
-                  count() OVER () AS total
+                  count() OVER () AS total, row_number() OVER (ORDER BY timestamp DESC, uuid DESC) AS rn
                 FROM posthog.ai_events WHERE timestamp >= now() - INTERVAL 30 DAY AND event = '$ai_generation' AND $$THE_USER
-                  AND concat('h', hex(toString(properties.character_name))) = {character}
-                ORDER BY timestamp DESC, uuid DESC LIMIT 10 OFFSET {offset}
+                  AND concat('h', hex(toString(properties.character_name))) = {character})
+                WHERE rn > {offset} ORDER BY rn LIMIT 10
                 """,
                 pageSize = 10,
                 needsCharacter = true,

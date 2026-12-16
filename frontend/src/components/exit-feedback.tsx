@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  exitFeedbackOn,
+  exitFeedbackMinTurns,
   track,
   trackExitFeedbackViewed,
 } from "@/lib/analytics";
@@ -10,7 +10,6 @@ import { useSession } from "./providers";
 import { Modal } from "./ui";
 
 // Feedback asked once, right before a long chat is left (CHAT web 2-2-2 나가기 전 피드백).
-const MIN_TURNS = 10;
 const COMMENT_MAX = 500;
 const seenKey = (accountId: string) => `exit_feedback_shown:${accountId}`;
 function seen(accountId: string) {
@@ -37,12 +36,15 @@ export function ExitFeedback({
 }) {
   const { t, account } = useSession();
   const router = useRouter();
-  const [armed, setArmed] = useState(false);
+  // The least turns the flag asks for; null until it answers, and when it is off.
+  const [minTurns, setMinTurns] = useState<number | null>(null);
   const [leaving, setLeaving] = useState<Leaving | null>(null);
   const [score, setScore] = useState(0);
   const [comment, setComment] = useState("");
   const asked = useRef(false);
-  const ready = turns >= MIN_TURNS;
+  // The flag is read once the room has a completed turn, the least it can ask for.
+  const ready = turns >= 1;
+  const armed = minTurns !== null && turns >= minTurns;
   const ids = { room_id: roomId, character_id: characterId, turns };
   const idsRef = useRef(ids);
   useLayoutEffect(() => {
@@ -53,7 +55,7 @@ export function ExitFeedback({
     if (!ready || asked.current || seen(account.account_id)) return;
     asked.current = true;
     let live = true;
-    void exitFeedbackOn().then((on) => live && on && setArmed(true));
+    void exitFeedbackMinTurns().then((least) => live && setMinTurns(least));
     return () => {
       live = false;
       asked.current = false;
@@ -116,7 +118,7 @@ export function ExitFeedback({
 
   if (!leaving) return null;
   const go = () => {
-    setArmed(false);
+    setMinTurns(null);
     setLeaving(null);
     // Over the duplicate entry, so the next page's back returns here only once.
     if (leaving.href) router.replace(leaving.href);

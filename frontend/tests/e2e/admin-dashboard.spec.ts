@@ -194,3 +194,32 @@ test("the admin traces one user", async ({ page }) => {
   expect(chats.searchParams.get("page")).toBe("1");
   await expect(page.locator(".admin_turn").nth(3)).toContainText("응답 실패");
 });
+
+// CHAT-WEB-64
+test("the admin changes the exit feedback settings with the save button", async ({
+  page,
+}) => {
+  const puts: unknown[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "PUT" && request.url().endsWith("/exit-feedback"))
+      puts.push(request.postDataJSON());
+  });
+  await signInAdmin(page);
+  await menu(page, "유저 피드백");
+  const turns = page.getByRole("spinbutton", { name: "최소 턴 수" });
+  const save = page.getByRole("button", { name: "저장" });
+  await expect(turns).toHaveValue("10");
+  await expect(save).toBeDisabled();
+  await turns.fill("0");
+  await expect(save).toBeDisabled();
+  await turns.fill("5");
+  await page.getByRole("spinbutton", { name: "표시 비율" }).fill("20");
+  expect(puts).toEqual([]);
+  await save.click();
+  await expect
+    .poll(() => puts)
+    .toEqual([{ enabled: true, min_turns: 5, rollout_pct: 20 }]);
+  // Read again after the save: the saved values, nothing left to save.
+  await expect(save).toBeDisabled();
+  await expect(turns).toHaveValue("5");
+});

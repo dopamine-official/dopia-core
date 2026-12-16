@@ -8,9 +8,13 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { useQuery, type QueryClient } from "@tanstack/react-query";
+import {
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 import { z } from "zod";
-import { api } from "@/lib/api";
+import { api, request } from "@/lib/api";
 import { ApiError } from "@/lib/contracts";
 
 type Cell = string | number | boolean | null;
@@ -1115,10 +1119,127 @@ const yes = (v: Cell | undefined) => v === true || v === 1 || v === "true";
 const isFail = (event: string) =>
   /(_failed|_rejected)$/.test(event) || event === "$exception";
 
+const feedbackSettingsSchema = z.object({
+  enabled: z.boolean(),
+  min_turns: z.number(),
+  rollout_pct: z.number(),
+});
+const whole = (value: string, min: number, max: number) => {
+  const n = Number(value);
+  return /^\d+$/.test(value) && n >= min && n <= max ? n : null;
+};
+
+/** The exit feedback modal's switch, least turns and share of people (CHAT web 2-2-8). */
+function FeedbackSettings() {
+  const { lost } = useContext(Dash);
+  const client = useQueryClient();
+  const key = ["admin_exit_feedback"];
+  const saved = useQuery({
+    queryKey: key,
+    queryFn: ({ signal }) =>
+      api("/admin/exit-feedback", feedbackSettingsSchema, { signal }),
+    retry: false,
+  });
+  const gone = saved.error instanceof ApiError && saved.error.status === 404;
+  useEffect(() => {
+    if (gone) lost();
+  }, [gone, lost]);
+  // What the operator typed; null while it still shows what is saved.
+  const [draft, setDraft] = useState<{
+    enabled: boolean;
+    turns: string;
+    pct: string;
+  } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  if (saved.isPending) return <Message>불러오는 중…</Message>;
+  if (!saved.data) return <Message>불러오지 못했습니다.</Message>;
+  const now = draft ?? {
+    enabled: saved.data.enabled,
+    turns: String(saved.data.min_turns),
+    pct: String(saved.data.rollout_pct),
+  };
+  const turns = whole(now.turns, 1, 999);
+  const pct = whole(now.pct, 0, 100);
+  const same =
+    now.enabled === saved.data.enabled &&
+    turns === saved.data.min_turns &&
+    pct === saved.data.rollout_pct;
+  const save = async () => {
+    setBusy(true);
+    setFailed(false);
+    try {
+      await request("/admin/exit-feedback", {
+        method: "PUT",
+        body: JSON.stringify({
+          enabled: now.enabled,
+          min_turns: turns,
+          rollout_pct: pct,
+        }),
+      });
+      await client.invalidateQueries({ queryKey: key });
+      setDraft(null);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) lost();
+      else setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="admin_models admin_feedback_settings">
+      <label>
+        <input
+          type="checkbox"
+          role="switch"
+          checked={now.enabled}
+          onChange={(event) =>
+            setDraft({ ...now, enabled: event.target.checked })
+          }
+        />
+        피드백 모달 켜짐
+      </label>
+      <label>
+        최소 턴 수
+        <input
+          type="number"
+          min={1}
+          max={999}
+          value={now.turns}
+          onChange={(event) => setDraft({ ...now, turns: event.target.value })}
+        />
+      </label>
+      <label>
+        표시 비율
+        <input
+          type="number"
+          min={0}
+          max={100}
+          value={now.pct}
+          onChange={(event) => setDraft({ ...now, pct: event.target.value })}
+        />
+        %
+      </label>
+      <button
+        type="button"
+        className="button primary"
+        disabled={busy || same || turns === null || pct === null}
+        onClick={save}
+      >
+        저장
+      </button>
+      {failed && <span role="alert">저장하지 못했습니다.</span>}
+    </div>
+  );
+}
+
 function Feedback({ traceUser }: { traceUser: (uid: string) => void }) {
   const list = useMetric("feedback_list");
   return (
     <>
+      <Section title="피드백 설정">
+        <FeedbackSettings />
+      </Section>
       <div className="admin_cards">
         <Card label="평균 별점" metric="feedback_summary">
           {(r) => (

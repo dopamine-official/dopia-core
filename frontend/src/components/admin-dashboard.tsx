@@ -556,12 +556,7 @@ function Grid({
 function Performance() {
   const people = (field: string, label: string) => (
     <Card label={label} metric="summary">
-      {(r) => (
-        <>
-          <Big value={num(r?.[field])} unit="명" />
-          <Sub>회원 {num(r?.[`${field}_member`])}명</Sub>
-        </>
-      )}
+      {(r) => <Big value={num(r?.[field])} unit="명" />}
     </Card>
   );
   const retention = (metric: string, prefix: string) => (

@@ -319,29 +319,23 @@ val DASHBOARD_METRICS: Map<String, DashboardMetric> =
         "summary" to
             events(
                 $$"""
-                SELECT uniqIf(person_id, event = '$pageview' AND $$TAIPEI_DAY = toDate(toTimeZone(now(), 'Asia/Taipei')) - 1) AS dau,
-                  uniqIf(person_id, event = '$pageview' AND properties.is_member = true
-                    AND $$TAIPEI_DAY = toDate(toTimeZone(now(), 'Asia/Taipei')) - 1) AS dau_member,
-                  uniqIf(person_id, event = '$pageview' AND timestamp >= now() - INTERVAL 7 DAY) AS wau,
-                  uniqIf(person_id, event = '$pageview' AND properties.is_member = true AND timestamp >= now() - INTERVAL 7 DAY) AS wau_member,
-                  uniqIf(person_id, event = '$pageview') AS mau,
-                  uniqIf(person_id, event = '$pageview' AND properties.is_member = true) AS mau_member,
+                SELECT uniqIf(person_id, $$TAIPEI_DAY = toDate(toTimeZone(now(), 'Asia/Taipei')) - 1) AS dau,
+                  uniqIf(person_id, timestamp >= now() - INTERVAL 7 DAY) AS wau,
+                  uniq(person_id) AS mau,
                   if(mau = 0, NULL, round(dau / mau * 100, 1)) AS stickiness_pct,
-                  countIf(event = 'server_turn_completed') AS turns,
-                  uniqIf(person_id, event = 'server_turn_completed') AS chatters,
+                  count() AS turns, mau AS chatters,
                   if(chatters = 0, NULL, round(turns / chatters, 1)) AS turns_per_chatter
-                FROM events WHERE timestamp >= now() - INTERVAL 30 DAY AND event IN ('$pageview', 'server_turn_completed')
+                FROM events WHERE timestamp >= now() - INTERVAL 30 DAY AND event = 'server_turn_completed'
                 """,
             ),
         "daily" to
             events(
                 $$"""
-                SELECT $$TAIPEI_DAY AS day, uniqIf(person_id, event = '$pageview') AS dau,
-                  uniqIf(person_id, event = '$pageview' AND properties.is_member = true) AS dau_member,
+                SELECT $$TAIPEI_DAY AS day,
                   uniqIf(person_id, event = 'server_turn_completed') AS chatters,
                   uniqIf(person_id, event = 'server_login_succeeded' AND properties.is_new_member = true) AS new_members
                 FROM events WHERE timestamp >= now() - INTERVAL 30 DAY
-                  AND event IN ('$pageview', 'server_turn_completed', 'server_login_succeeded')
+                  AND event IN ('server_turn_completed', 'server_login_succeeded')
                 GROUP BY day ORDER BY day DESC
                 """,
             ),

@@ -70,7 +70,6 @@ class AdminDashboardTest(
             assertEquals(422, get("user_profile").statusCode())
             assertEquals(422, get("user_timeline?uid=abc&page=0").statusCode())
             assertEquals(422, get("user_chats?uid=abc").statusCode())
-            assertEquals(422, get("summary?env=staging").statusCode())
             assertTrue(calls.isEmpty())
 
             // The second read is kept; refresh reads again.
@@ -79,12 +78,10 @@ class AdminDashboardTest(
             assertEquals(mapper.readTree("""{"rows":[{"dau":3,"model":"m"}]}"""), mapper.readTree(first.body()))
             assertEquals(first.body(), get("summary").body())
             assertEquals(1, calls.size)
-            assertTrue(calls[0].first.startsWith("/api/projects/111/query/"))
+            assertTrue(calls[0].first.startsWith("/api/projects/222/query/"))
             assertEquals("Bearer phx_test", calls[0].second)
             assertEquals(200, get("summary?refresh=true").statusCode())
             assertEquals(2, calls.size)
-            assertEquals(200, get("summary?env=prod").statusCode())
-            assertEquals("/api/projects/222/query/", calls.last().first)
 
             // Request values travel as bound values, never inside the query text.
             assertEquals(200, get("user_chats?uid=abc-1&character=hEC9CA4&page=2").statusCode())
@@ -194,7 +191,6 @@ class AdminDashboardTest(
             val account = mapOf("client_email" to "bq@example.iam.gserviceaccount.com", "private_key" to pem, "token_uri" to "$base/token")
             registry.add("app.dashboard.posthog_api_host") { base }
             registry.add("app.dashboard.posthog_personal_api_key") { "phx_test" }
-            registry.add("app.dashboard.posthog_dev_project_id") { "111" }
             registry.add("app.dashboard.posthog_prod_project_id") { "222" }
             registry.add("app.dashboard.gcp_service_account_json") { ObjectMapper().writeValueAsString(account) }
             registry.add("app.dashboard.gcp_billing_project_id") { "billing-proj" }

@@ -48,7 +48,6 @@ services:
       - ADMIN_EMAILS
       # The admin dashboard's reads (CHAT BE 6-3); without them its metrics show a failure.
       - POSTHOG_PERSONAL_API_KEY
-      - POSTHOG_DEV_PROJECT_ID
       - POSTHOG_PROD_PROJECT_ID
       - GCP_SERVICE_ACCOUNT_JSON
       - GCP_BILLING_PROJECT_ID

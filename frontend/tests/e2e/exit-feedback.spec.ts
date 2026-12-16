@@ -1,7 +1,7 @@
 import { type Page } from "@playwright/test";
 import { type Captured, expect, fires, signIn, test } from "./fixtures";
 
-// CHAT web 2-2-2 나가기 전 피드백, CHAT-WEB-59~61.
+// CHAT web 2-2-2 나가기 전 피드백, CHAT-WEB-59~61, 63.
 
 // Ten turns take longer than one default test. Phones are out of scope.
 test.describe.configure({ timeout: 150_000 });
@@ -14,7 +14,7 @@ const input = (page: Page) =>
 const dialog = (page: Page) => page.locator("dialog.exit_feedback_modal");
 
 /** PostHog answers the flag on: the person has not seen the modal yet. */
-async function flagOn(page: Page) {
+async function flagOn(page: Page, minTurns?: number) {
   // The context, not the page: PostHog's requests pass through the mock service worker.
   await page.context().route(
     (url) => url.pathname.startsWith("/ingest/flags"),
@@ -24,7 +24,9 @@ async function flagOn(page: Page) {
         contentType: "application/json",
         body: JSON.stringify({
           featureFlags: { exit_feedback: true },
-          featureFlagPayloads: {},
+          featureFlagPayloads: minTurns
+            ? { exit_feedback: JSON.stringify({ min_turns: minTurns }) }
+            : {},
         }),
       });
     },
@@ -113,7 +115,7 @@ test("the browser's back asks first; 안할래요 goes on back", async ({
 }) => {
   await flagOn(page);
   const room = await chatFor(page, analytics, 10);
-  // The flag answers after the 10th reply; then the room holds one more history entry.
+  // At the 10th reply the room is guarded; then the room holds one more history entry.
   await expect
     .poll(() => page.evaluate(() => history.length))
     .toBe(sessionLength + 1);
@@ -141,3 +143,24 @@ test("9 turns leave without asking", async ({ page, analytics }) => {
   await expect(page).toHaveURL(/\/$/);
   await expect(dialog(page)).toHaveCount(0);
 });
+
+// CHAT-WEB-63
+for (const [turns, asks] of [
+  [3, true],
+  [2, false],
+] as const)
+  test(`with the flag's least turns at 3, ${turns} turns ${asks ? "ask" : "leave"}`, async ({
+    page,
+    analytics,
+  }) => {
+    await flagOn(page, 3);
+    await chatFor(page, analytics, turns);
+    await page
+      .getByRole("link", { name: "dopia" })
+      .filter({ visible: true })
+      .first()
+      .click();
+    if (asks) return expect(dialog(page)).toBeVisible();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(dialog(page)).toHaveCount(0);
+  });

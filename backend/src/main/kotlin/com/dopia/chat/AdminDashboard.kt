@@ -6,14 +6,19 @@ import com.dopia.config.AppProperties
 import jakarta.servlet.http.HttpServletRequest
 import org.slf4j.LoggerFactory
 import org.springframework.http.HttpStatus
+import org.springframework.http.ResponseEntity
 import org.springframework.stereotype.Component
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.PutMapping
+import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
+import tools.jackson.databind.node.ArrayNode
+import tools.jackson.databind.node.ObjectNode
 import java.net.URI
 import java.net.URLEncoder
 import java.net.http.HttpClient
@@ -119,6 +124,79 @@ class AdminDashboard(
         return rows
     }
 
+    /** The exit feedback modal's settings, read from the flag on every request (CHAT BE 4-2-14). */
+    fun exitFeedback(): ExitFeedbackSettings =
+        guarded {
+            val flag = exitFeedbackFlag()
+            val payload = flag.path("filters").path("payloads").path("true")
+            val minTurns =
+                runCatching { if (payload.isString) mapper.readTree(payload.asString()) else payload }
+                    .getOrNull()
+                    ?.path("min_turns")
+                    ?.takeIf { it.isInt && it.intValue() in MIN_TURNS }
+                    ?.intValue() ?: 10
+            val rollout =
+                flag
+                    .path("filters")
+                    .path("groups")
+                    .path(0)
+                    .path("rollout_percentage")
+            ExitFeedbackSettings(
+                enabled = flag.path("active").asBoolean(false),
+                minTurns = minTurns,
+                rolloutPct = if (rollout.isNumber) rollout.intValue() else 100,
+            )
+        }
+
+    /** Writes only the switch, the first condition's rollout and the payload; the condition's properties stay. */
+    fun saveExitFeedback(
+        enabled: Boolean,
+        minTurns: Int,
+        rolloutPct: Int,
+    ) {
+        guarded {
+            val flag = exitFeedbackFlag()
+            val filters = (flag.get("filters") as? ObjectNode)?.deepCopy() ?: mapper.createObjectNode()
+            val groups = filters.get("groups") as? ArrayNode ?: filters.putArray("groups")
+            (groups.get(0) as? ObjectNode ?: groups.addObject()).put("rollout_percentage", rolloutPct)
+            (filters.get("payloads") as? ObjectNode ?: filters.putObject("payloads"))
+                .put("true", mapper.writeValueAsString(mapOf("min_turns" to minTurns)))
+            val body = mapper.createObjectNode().put("active", enabled)
+            body.set("filters", filters)
+            send(
+                "posthog",
+                flagRequest(
+                    "${flag.get("id").asLong()}/",
+                ).method("PATCH", HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body))),
+            )
+        }
+    }
+
+    private fun exitFeedbackFlag(): JsonNode =
+        send("posthog", flagRequest("?search=$EXIT_FEEDBACK").GET())
+            .path("results")
+            .values()
+            .firstOrNull { it.path("key").asString("") == EXIT_FEEDBACK } ?: throw missing("flag $EXIT_FEEDBACK")
+
+    private fun flagRequest(tail: String): HttpRequest.Builder {
+        val s = settings
+        if (s.posthogPersonalApiKey.isBlank() || s.posthogProdProjectId.isBlank()) throw missing("posthog")
+        return HttpRequest
+            .newBuilder(URI.create("${s.posthogApiHost.trimEnd('/')}/api/projects/${s.posthogProdProjectId}/feature_flags/$tail"))
+            .header("Authorization", "Bearer ${s.posthogPersonalApiKey}")
+            .header("Content-Type", "application/json")
+    }
+
+    private fun <T> guarded(block: () -> T): T =
+        try {
+            block()
+        } catch (e: ApiException) {
+            throw e
+        } catch (e: Exception) {
+            log.warn("dashboard exit_feedback failed: {}", e.toString())
+            throw failed()
+        }
+
     /** BigQuery `jobs.query`; its cells are strings, so numbers are turned back into numbers. */
     private fun bigquery(query: String): JsonNode {
         val s = settings
@@ -221,6 +299,8 @@ class AdminDashboard(
     private companion object {
         val TTL: Duration = Duration.ofMinutes(5)
         const val SCOPE = "https://www.googleapis.com/auth/bigquery.readonly"
+        const val EXIT_FEEDBACK = "exit_feedback"
+        val MIN_TURNS = 1..999
     }
 }
 
@@ -272,6 +352,42 @@ class AdminDashboardController(
     }
 }
 
+data class ExitFeedbackSettings(
+    val enabled: Boolean? = null,
+    val minTurns: Int? = null,
+    val rolloutPct: Int? = null,
+)
+
+@RestController
+@RequestMapping("/api/v1/admin/exit-feedback")
+class AdminExitFeedbackController(
+    private val dashboard: AdminDashboard,
+    private val admins: Admins,
+) {
+    @GetMapping
+    fun get(request: HttpServletRequest): ExitFeedbackSettings {
+        admins.require(request)
+        return dashboard.exitFeedback()
+    }
+
+    @PutMapping
+    fun put(
+        request: HttpServletRequest,
+        @RequestBody body: ExitFeedbackSettings,
+    ): ResponseEntity<Void> {
+        admins.require(request)
+        val errors =
+            listOfNotNull(
+                FieldError("enabled", "required").takeIf { body.enabled == null },
+                FieldError("min_turns", "range").takeIf { body.minTurns !in 1..999 },
+                FieldError("rollout_pct", "range").takeIf { body.rolloutPct !in 0..100 },
+            )
+        if (errors.isNotEmpty()) throw ApiException.invalidInput(*errors.toTypedArray())
+        dashboard.saveExitFeedback(body.enabled!!, body.minTurns!!, body.rolloutPct!!)
+        return ResponseEntity.noContent().build()
+    }
+}
+
 // The queries, ported from the claude.ai dashboard. Shared pieces first.
 
 private const val NO_FAKE_AI = $$"NOT (event = '$ai_generation' AND coalesce(toString(properties.$ai_provider), '') = 'fake')"
@@ -319,29 +435,23 @@ val DASHBOARD_METRICS: Map<String, DashboardMetric> =
         "summary" to
             events(
                 $$"""
-                SELECT uniqIf(person_id, event = '$pageview' AND $$TAIPEI_DAY = toDate(toTimeZone(now(), 'Asia/Taipei')) - 1) AS dau,
-                  uniqIf(person_id, event = '$pageview' AND properties.is_member = true
-                    AND $$TAIPEI_DAY = toDate(toTimeZone(now(), 'Asia/Taipei')) - 1) AS dau_member,
-                  uniqIf(person_id, event = '$pageview' AND timestamp >= now() - INTERVAL 7 DAY) AS wau,
-                  uniqIf(person_id, event = '$pageview' AND properties.is_member = true AND timestamp >= now() - INTERVAL 7 DAY) AS wau_member,
-                  uniqIf(person_id, event = '$pageview') AS mau,
-                  uniqIf(person_id, event = '$pageview' AND properties.is_member = true) AS mau_member,
+                SELECT uniqIf(person_id, $$TAIPEI_DAY = toDate(toTimeZone(now(), 'Asia/Taipei')) - 1) AS dau,
+                  uniqIf(person_id, timestamp >= now() - INTERVAL 7 DAY) AS wau,
+                  uniq(person_id) AS mau,
                   if(mau = 0, NULL, round(dau / mau * 100, 1)) AS stickiness_pct,
-                  countIf(event = 'server_turn_completed') AS turns,
-                  uniqIf(person_id, event = 'server_turn_completed') AS chatters,
+                  count() AS turns, mau AS chatters,
                   if(chatters = 0, NULL, round(turns / chatters, 1)) AS turns_per_chatter
-                FROM events WHERE timestamp >= now() - INTERVAL 30 DAY AND event IN ('$pageview', 'server_turn_completed')
+                FROM events WHERE timestamp >= now() - INTERVAL 30 DAY AND event = 'server_turn_completed'
                 """,
             ),
         "daily" to
             events(
                 $$"""
-                SELECT $$TAIPEI_DAY AS day, uniqIf(person_id, event = '$pageview') AS dau,
-                  uniqIf(person_id, event = '$pageview' AND properties.is_member = true) AS dau_member,
+                SELECT $$TAIPEI_DAY AS day,
                   uniqIf(person_id, event = 'server_turn_completed') AS chatters,
                   uniqIf(person_id, event = 'server_login_succeeded' AND properties.is_new_member = true) AS new_members
                 FROM events WHERE timestamp >= now() - INTERVAL 30 DAY
-                  AND event IN ('$pageview', 'server_turn_completed', 'server_login_succeeded')
+                  AND event IN ('server_turn_completed', 'server_login_succeeded')
                 GROUP BY day ORDER BY day DESC
                 """,
             ),
@@ -368,8 +478,8 @@ val DASHBOARD_METRICS: Map<String, DashboardMetric> =
                 FROM (SELECT person_id,
                     toDate(toTimeZone(minIf(timestamp, event = 'server_login_succeeded' AND properties.is_new_member = true), 'Asia/Taipei'))
                       AS signup_day,
-                    groupUniqArrayIf($$TAIPEI_DAY, event = '$pageview') AS active_days
-                  FROM events WHERE timestamp >= now() - INTERVAL 30 DAY AND event IN ('$pageview', 'server_login_succeeded')
+                    groupUniqArrayIf($$TAIPEI_DAY, event = 'server_turn_completed') AS active_days
+                  FROM events WHERE timestamp >= now() - INTERVAL 30 DAY AND event IN ('server_turn_completed', 'server_login_succeeded')
                   GROUP BY person_id HAVING countIf(event = 'server_login_succeeded' AND properties.is_new_member = true) > 0)
                 GROUP BY n ORDER BY n
                 """,
@@ -385,8 +495,8 @@ val DASHBOARD_METRICS: Map<String, DashboardMetric> =
                 FROM (SELECT person_id,
                     toDate(toStartOfWeek(toDate(toTimeZone(
                       minIf(timestamp, event = 'server_login_succeeded' AND properties.is_new_member = true), 'Asia/Taipei')), 1)) AS signup_week,
-                    groupUniqArrayIf(toDate(toStartOfWeek($$TAIPEI_DAY, 1)), event = '$pageview') AS active_weeks
-                  FROM events WHERE timestamp >= now() - INTERVAL 70 DAY AND event IN ('$pageview', 'server_login_succeeded')
+                    groupUniqArrayIf(toDate(toStartOfWeek($$TAIPEI_DAY, 1)), event = 'server_turn_completed') AS active_weeks
+                  FROM events WHERE timestamp >= now() - INTERVAL 70 DAY AND event IN ('server_turn_completed', 'server_login_succeeded')
                   GROUP BY person_id HAVING countIf(event = 'server_login_succeeded' AND properties.is_new_member = true) > 0)
                 GROUP BY n ORDER BY n
                 """,
@@ -570,13 +680,15 @@ val DASHBOARD_METRICS: Map<String, DashboardMetric> =
             DashboardMetric(
                 DashboardSource.USER,
                 $$"""
-                SELECT toString(uuid) AS id, formatDateTime(toTimeZone(timestamp, 'Asia/Taipei'), '%Y-%m-%d %H:%i:%S') AS ts, event,
+                SELECT id, ts, event, page, path, character_id, room_id, turn_index, reason, error_code, model, referrer, utm_source, total
+                FROM (SELECT toString(uuid) AS id, formatDateTime(toTimeZone(timestamp, 'Asia/Taipei'), '%Y-%m-%d %H:%i:%S') AS ts, event,
                   properties.page AS page, properties.$pathname AS path, properties.character_id AS character_id,
                   properties.room_id AS room_id, properties.turn_index AS turn_index, properties.reason AS reason,
                   properties.error_code AS error_code, properties.$ai_model AS model, properties.$referring_domain AS referrer,
-                  properties.utm_source AS utm_source, count() OVER () AS total
-                FROM events WHERE timestamp >= now() - INTERVAL 30 DAY AND $$THE_USER AND $$NOT_AI_DETAIL
-                ORDER BY timestamp ASC, uuid ASC LIMIT 100 OFFSET {offset}
+                  properties.utm_source AS utm_source, count() OVER () AS total,
+                  row_number() OVER (ORDER BY timestamp ASC, uuid ASC) AS rn
+                FROM events WHERE timestamp >= now() - INTERVAL 30 DAY AND $$THE_USER AND $$NOT_AI_DETAIL)
+                WHERE rn > {offset} ORDER BY rn LIMIT 100
                 """,
                 pageSize = 100,
             ),
@@ -608,16 +720,17 @@ val DASHBOARD_METRICS: Map<String, DashboardMetric> =
             DashboardMetric(
                 DashboardSource.USER,
                 $$"""
-                SELECT toString(uuid) AS id, formatDateTime(toTimeZone(timestamp, 'Asia/Taipei'), '%Y-%m-%d %H:%i:%S') AS ts,
+                SELECT id, ts, character_name, is_error, user_text, user_len, reply_text, reply_len, total
+                FROM (SELECT toString(uuid) AS id, formatDateTime(toTimeZone(timestamp, 'Asia/Taipei'), '%Y-%m-%d %H:%i:%S') AS ts,
                   properties.character_name AS character_name, is_error,
                   substringUTF8(JSONExtractString(toString(input), -1, 'content'), 1, 1000) AS user_text,
                   lengthUTF8(JSONExtractString(toString(input), -1, 'content')) AS user_len,
                   substringUTF8(JSONExtractString(toString(output_choices), 1, 'content'), 1, 1500) AS reply_text,
                   lengthUTF8(JSONExtractString(toString(output_choices), 1, 'content')) AS reply_len,
-                  count() OVER () AS total
+                  count() OVER () AS total, row_number() OVER (ORDER BY timestamp DESC, uuid DESC) AS rn
                 FROM posthog.ai_events WHERE timestamp >= now() - INTERVAL 30 DAY AND event = '$ai_generation' AND $$THE_USER
-                  AND concat('h', hex(toString(properties.character_name))) = {character}
-                ORDER BY timestamp DESC, uuid DESC LIMIT 10 OFFSET {offset}
+                  AND concat('h', hex(toString(properties.character_name))) = {character})
+                WHERE rn > {offset} ORDER BY rn LIMIT 10
                 """,
                 pageSize = 10,
                 needsCharacter = true,

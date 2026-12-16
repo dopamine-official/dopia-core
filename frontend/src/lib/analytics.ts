@@ -148,9 +148,12 @@ export function track(
   posthog.capture(event, { ...properties, page });
 }
 
-/** Feature flag `exit_feedback` (CHAT web 6-2), freshly read; off when it cannot be read. */
-export function exitFeedbackOn(): Promise<boolean> {
-  if (!enabled() || current === null) return Promise.resolve(false);
+/**
+ * Feature flag `exit_feedback` (CHAT web 6-2), freshly read: the least turns its payload
+ * sets (10 without a valid one), or null when it is off or cannot be read.
+ */
+export function exitFeedbackMinTurns(): Promise<number | null> {
+  if (!enabled() || current === null) return Promise.resolve(null);
   return new Promise((resolve) => {
     // The callback also runs at once with flags loaded earlier: only the reload's answer counts.
     let asked = false;
@@ -158,9 +161,24 @@ export function exitFeedbackOn(): Promise<boolean> {
       if (!asked) return;
       asked = false;
       queueMicrotask(() => stop());
+      if (
+        posthog.isFeatureEnabled("exit_feedback", { send_event: false }) !==
+        true
+      )
+        return resolve(null);
+      const payload = posthog.getFeatureFlagPayload("exit_feedback");
+      const turns =
+        payload !== null &&
+        typeof payload === "object" &&
+        "min_turns" in payload
+          ? payload.min_turns
+          : null;
       resolve(
-        posthog.isFeatureEnabled("exit_feedback", { send_event: false }) ===
-          true,
+        Number.isInteger(turns) &&
+          (turns as number) >= 1 &&
+          (turns as number) <= 999
+          ? (turns as number)
+          : 10,
       );
     });
     asked = true;

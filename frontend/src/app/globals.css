@@ -3385,6 +3385,18 @@ body:has(.ce_app) .toast.visible {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
+.admin_feedback_settings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 20px;
+}
+.admin_feedback_settings label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
 .admin_bad {
   color: var(--a-bad);
 }
@@ -3417,6 +3429,17 @@ body:has(.ce_app) .toast.visible {
 }
 .admin_chart .admin_val {
   fill: var(--ink);
+}
+.admin_chart .admin_day {
+  font-size: 10px;
+}
+.admin_tip line {
+  stroke: var(--muted);
+  stroke-dasharray: 3 3;
+}
+.admin_tip rect {
+  fill: var(--a-panel);
+  stroke: var(--line);
 }
 .admin_scroll {
   overflow-x: auto;

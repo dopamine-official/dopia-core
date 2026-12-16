@@ -611,7 +611,7 @@ function Performance() {
           lines
           unit="명"
           label="최근 30일 동안의 일별 활성 사용자 수 선 차트"
-          series={[{ field: "dau", name: "화면을 본 사용자" }]}
+          series={[{ field: "chatters", name: "채팅한 사용자" }]}
         />
       </Section>
       <Section title="일별 신규 가입 (최근 30일)">

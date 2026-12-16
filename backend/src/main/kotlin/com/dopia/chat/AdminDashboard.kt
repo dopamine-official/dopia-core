@@ -368,8 +368,8 @@ val DASHBOARD_METRICS: Map<String, DashboardMetric> =
                 FROM (SELECT person_id,
                     toDate(toTimeZone(minIf(timestamp, event = 'server_login_succeeded' AND properties.is_new_member = true), 'Asia/Taipei'))
                       AS signup_day,
-                    groupUniqArrayIf($$TAIPEI_DAY, event = '$pageview') AS active_days
-                  FROM events WHERE timestamp >= now() - INTERVAL 30 DAY AND event IN ('$pageview', 'server_login_succeeded')
+                    groupUniqArrayIf($$TAIPEI_DAY, event = 'server_turn_completed') AS active_days
+                  FROM events WHERE timestamp >= now() - INTERVAL 30 DAY AND event IN ('server_turn_completed', 'server_login_succeeded')
                   GROUP BY person_id HAVING countIf(event = 'server_login_succeeded' AND properties.is_new_member = true) > 0)
                 GROUP BY n ORDER BY n
                 """,
@@ -385,8 +385,8 @@ val DASHBOARD_METRICS: Map<String, DashboardMetric> =
                 FROM (SELECT person_id,
                     toDate(toStartOfWeek(toDate(toTimeZone(
                       minIf(timestamp, event = 'server_login_succeeded' AND properties.is_new_member = true), 'Asia/Taipei')), 1)) AS signup_week,
-                    groupUniqArrayIf(toDate(toStartOfWeek($$TAIPEI_DAY, 1)), event = '$pageview') AS active_weeks
-                  FROM events WHERE timestamp >= now() - INTERVAL 70 DAY AND event IN ('$pageview', 'server_login_succeeded')
+                    groupUniqArrayIf(toDate(toStartOfWeek($$TAIPEI_DAY, 1)), event = 'server_turn_completed') AS active_weeks
+                  FROM events WHERE timestamp >= now() - INTERVAL 70 DAY AND event IN ('server_turn_completed', 'server_login_succeeded')
                   GROUP BY person_id HAVING countIf(event = 'server_login_succeeded' AND properties.is_new_member = true) > 0)
                 GROUP BY n ORDER BY n
                 """,

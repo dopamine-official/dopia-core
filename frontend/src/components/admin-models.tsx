@@ -12,7 +12,6 @@ import {
   noTrace,
   refreshDashboard,
   usePersisted,
-  type Env,
 } from "./admin-dashboard";
 
 // The dashboard comes first; the models are one section of the menu (CHAT web 2-2-8).
@@ -42,7 +41,6 @@ export function AdminModels() {
   const [menu, setMenu] = usePersisted("admin_menu", "performance");
   const [folded, setFolded] = usePersisted("admin_menu_folded", "");
   const [theme, setTheme] = usePersisted("admin_theme", "dark");
-  const [env, setEnv] = useState<Env>("dev");
   const [trace, setTrace] = useState(noTrace);
   const [refreshing, setRefreshing] = useState(false);
   // A metric refused with 404: the models are read again, and only if the session is gone
@@ -111,15 +109,6 @@ export function AdminModels() {
         </div>
         {!folded && (
           <>
-            <select
-              className="admin_env"
-              aria-label="환경"
-              value={env}
-              onChange={(event) => setEnv(event.target.value as Env)}
-            >
-              <option value="dev">dev</option>
-              <option value="prod">prod</option>
-            </select>
             <div className="admin_menu">
               {MENUS.map(([id, label]) => (
                 <button
@@ -191,7 +180,6 @@ export function AdminModels() {
           <div className="admin_stack">
             <Dashboard
               menu={current[0]}
-              env={env}
               lost={lost}
               trace={trace}
               setTrace={setTrace}

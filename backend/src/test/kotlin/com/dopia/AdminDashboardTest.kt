@@ -63,6 +63,7 @@ class AdminDashboardTest(
     @Test
     fun `reads metrics through fixed queries, keeps successes for a while and fails only the metric`() {
         admins.emails = setOf("admin@example.com")
+        calls.clear()
         try {
             assertEquals("not_found", code(get("summary", admin = false)))
             assertEquals(404, get("nope").statusCode())
@@ -125,6 +126,74 @@ class AdminDashboardTest(
         }
     }
 
+    /** CHAT BE-37. */
+    @Test
+    fun `reads and writes the exit feedback settings on the prod flag`() {
+        admins.emails = setOf("admin@example.com")
+
+        fun call(
+            body: String? = null,
+            admin: Boolean = true,
+        ): HttpResponse<String> {
+            val request =
+                HttpRequest
+                    .newBuilder(URI("http://127.0.0.1:$port/api/v1/admin/exit-feedback"))
+                    .header("Content-Type", "application/json")
+                    .apply {
+                        if (admin) header("Cookie", "admin_session=${oauth.seal("admin@example.com|${Instant.now().epochSecond + 600}")}")
+                        if (body != null) PUT(HttpRequest.BodyPublishers.ofString(body))
+                    }.build()
+            return client.send(request, HttpResponse.BodyHandlers.ofString())
+        }
+        try {
+            assertEquals("not_found", code(call(admin = false)))
+            assertEquals(
+                mapper.readTree("""{"enabled":true,"min_turns":10,"rollout_pct":100}"""),
+                mapper.readTree(call().body()),
+            )
+            assertEquals(422, call("""{"enabled":true,"min_turns":0,"rollout_pct":20}""").statusCode())
+            assertEquals(422, call("""{"enabled":true,"min_turns":5,"rollout_pct":101}""").statusCode())
+            assertEquals("invalid_input", code(call("""{"min_turns":5,"rollout_pct":20}""")))
+
+            calls.clear()
+            assertEquals(204, call("""{"enabled":false,"min_turns":5,"rollout_pct":20}""").statusCode())
+            val patch = calls.last()
+            assertEquals("/api/projects/222/feature_flags/7/", patch.first)
+            val sent = mapper.readTree(patch.third)
+            assertFalse(sent.get("active").asBoolean())
+            val group = sent.get("filters").get("groups").get(0)
+            assertEquals(20, group.get("rollout_percentage").asInt())
+            assertEquals(
+                "exit_feedback_shown",
+                group
+                    .get("properties")
+                    .get(0)
+                    .get("key")
+                    .asString(),
+            )
+            assertEquals(
+                5,
+                mapper
+                    .readTree(
+                        sent
+                            .get("filters")
+                            .get("payloads")
+                            .get("true")
+                            .asString(),
+                    ).get("min_turns")
+                    .asInt(),
+            )
+
+            mode = "noflag"
+            assertEquals("dashboard_source_failed", code(call()))
+            mode = "fail"
+            assertEquals(502, call("""{"enabled":true,"min_turns":5,"rollout_pct":20}""").statusCode())
+        } finally {
+            mode = "ok"
+            admins.emails = emptySet()
+        }
+    }
+
     companion object {
         /** Path, Authorization and body of every call the fake received. */
         private val calls = CopyOnWriteArrayList<Triple<String, String, String>>()
@@ -158,6 +227,18 @@ class AdminDashboardTest(
 
                             mode == "fail" -> {
                                 500 to "{}"
+                            }
+
+                            "/feature_flags/" in path -> {
+                                200 to
+                                    if (mode == "noflag") {
+                                        """{"results":[{"id":8,"key":"exit_feedback_old"}]}"""
+                                    } else {
+                                        """{"results":[{"id":7,"key":"exit_feedback","active":true,"filters":{"groups":[{"properties":""" +
+                                            """[{"key":"exit_feedback_shown","type":"person","operator":"is_not_set"}],""" +
+                                            """"rollout_percentage":100}],""" +
+                                            """"payloads":{"true":"{\"min_turns\": 10}"}}}]}"""
+                                    }
                             }
 
                             else -> {

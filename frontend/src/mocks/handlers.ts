@@ -414,6 +414,28 @@ export const handlers = [
     }),
   ),
   http.get(
+    "/api/v1/admin/exit-feedback",
+    guarded(async (req) =>
+      HttpResponse.json(
+        await run(req, (state) => engine.adminExitFeedback(state)),
+      ),
+    ),
+  ),
+  http.put(
+    "/api/v1/admin/exit-feedback",
+    guarded(async (req) => {
+      const input = z
+        .object({
+          enabled: z.boolean(),
+          min_turns: z.number().int().min(1).max(999),
+          rollout_pct: z.number().int().min(0).max(100),
+        })
+        .parse(await req.json());
+      await run(req, (state) => engine.setAdminExitFeedback(state, input));
+      return new HttpResponse(null, { status: 204 });
+    }),
+  ),
+  http.get(
     "/api/v1/admin/chat-models",
     guarded(async (req) =>
       HttpResponse.json(await run(req, (state) => engine.adminModels(state))),

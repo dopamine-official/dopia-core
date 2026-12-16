@@ -6,14 +6,19 @@ import com.dopia.config.AppProperties
 import jakarta.servlet.http.HttpServletRequest
 import org.slf4j.LoggerFactory
 import org.springframework.http.HttpStatus
+import org.springframework.http.ResponseEntity
 import org.springframework.stereotype.Component
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.PutMapping
+import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
+import tools.jackson.databind.node.ArrayNode
+import tools.jackson.databind.node.ObjectNode
 import java.net.URI
 import java.net.URLEncoder
 import java.net.http.HttpClient
@@ -119,6 +124,79 @@ class AdminDashboard(
         return rows
     }
 
+    /** The exit feedback modal's settings, read from the flag on every request (CHAT BE 4-2-14). */
+    fun exitFeedback(): ExitFeedbackSettings =
+        guarded {
+            val flag = exitFeedbackFlag()
+            val payload = flag.path("filters").path("payloads").path("true")
+            val minTurns =
+                runCatching { if (payload.isString) mapper.readTree(payload.asString()) else payload }
+                    .getOrNull()
+                    ?.path("min_turns")
+                    ?.takeIf { it.isInt && it.intValue() in MIN_TURNS }
+                    ?.intValue() ?: 10
+            val rollout =
+                flag
+                    .path("filters")
+                    .path("groups")
+                    .path(0)
+                    .path("rollout_percentage")
+            ExitFeedbackSettings(
+                enabled = flag.path("active").asBoolean(false),
+                minTurns = minTurns,
+                rolloutPct = if (rollout.isNumber) rollout.intValue() else 100,
+            )
+        }
+
+    /** Writes only the switch, the first condition's rollout and the payload; the condition's properties stay. */
+    fun saveExitFeedback(
+        enabled: Boolean,
+        minTurns: Int,
+        rolloutPct: Int,
+    ) {
+        guarded {
+            val flag = exitFeedbackFlag()
+            val filters = (flag.get("filters") as? ObjectNode)?.deepCopy() ?: mapper.createObjectNode()
+            val groups = filters.get("groups") as? ArrayNode ?: filters.putArray("groups")
+            (groups.get(0) as? ObjectNode ?: groups.addObject()).put("rollout_percentage", rolloutPct)
+            (filters.get("payloads") as? ObjectNode ?: filters.putObject("payloads"))
+                .put("true", mapper.writeValueAsString(mapOf("min_turns" to minTurns)))
+            val body = mapper.createObjectNode().put("active", enabled)
+            body.set("filters", filters)
+            send(
+                "posthog",
+                flagRequest(
+                    "${flag.get("id").asLong()}/",
+                ).method("PATCH", HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body))),
+            )
+        }
+    }
+
+    private fun exitFeedbackFlag(): JsonNode =
+        send("posthog", flagRequest("?search=$EXIT_FEEDBACK").GET())
+            .path("results")
+            .values()
+            .firstOrNull { it.path("key").asString("") == EXIT_FEEDBACK } ?: throw missing("flag $EXIT_FEEDBACK")
+
+    private fun flagRequest(tail: String): HttpRequest.Builder {
+        val s = settings
+        if (s.posthogPersonalApiKey.isBlank() || s.posthogProdProjectId.isBlank()) throw missing("posthog")
+        return HttpRequest
+            .newBuilder(URI.create("${s.posthogApiHost.trimEnd('/')}/api/projects/${s.posthogProdProjectId}/feature_flags/$tail"))
+            .header("Authorization", "Bearer ${s.posthogPersonalApiKey}")
+            .header("Content-Type", "application/json")
+    }
+
+    private fun <T> guarded(block: () -> T): T =
+        try {
+            block()
+        } catch (e: ApiException) {
+            throw e
+        } catch (e: Exception) {
+            log.warn("dashboard exit_feedback failed: {}", e.toString())
+            throw failed()
+        }
+
     /** BigQuery `jobs.query`; its cells are strings, so numbers are turned back into numbers. */
     private fun bigquery(query: String): JsonNode {
         val s = settings
@@ -221,6 +299,8 @@ class AdminDashboard(
     private companion object {
         val TTL: Duration = Duration.ofMinutes(5)
         const val SCOPE = "https://www.googleapis.com/auth/bigquery.readonly"
+        const val EXIT_FEEDBACK = "exit_feedback"
+        val MIN_TURNS = 1..999
     }
 }
 
@@ -269,6 +349,42 @@ class AdminDashboardController(
     private companion object {
         val UID = Regex("^[A-Za-z0-9-]{1,64}$")
         val CHARACTER = Regex("^h[0-9A-F]{1,400}$")
+    }
+}
+
+data class ExitFeedbackSettings(
+    val enabled: Boolean? = null,
+    val minTurns: Int? = null,
+    val rolloutPct: Int? = null,
+)
+
+@RestController
+@RequestMapping("/api/v1/admin/exit-feedback")
+class AdminExitFeedbackController(
+    private val dashboard: AdminDashboard,
+    private val admins: Admins,
+) {
+    @GetMapping
+    fun get(request: HttpServletRequest): ExitFeedbackSettings {
+        admins.require(request)
+        return dashboard.exitFeedback()
+    }
+
+    @PutMapping
+    fun put(
+        request: HttpServletRequest,
+        @RequestBody body: ExitFeedbackSettings,
+    ): ResponseEntity<Void> {
+        admins.require(request)
+        val errors =
+            listOfNotNull(
+                FieldError("enabled", "required").takeIf { body.enabled == null },
+                FieldError("min_turns", "range").takeIf { body.minTurns !in 1..999 },
+                FieldError("rollout_pct", "range").takeIf { body.rolloutPct !in 0..100 },
+            )
+        if (errors.isNotEmpty()) throw ApiException.invalidInput(*errors.toTypedArray())
+        dashboard.saveExitFeedback(body.enabled!!, body.minTurns!!, body.rolloutPct!!)
+        return ResponseEntity.noContent().build()
     }
 }
 

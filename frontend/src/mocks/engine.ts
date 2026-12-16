@@ -85,6 +85,8 @@ export type State = {
   // Kept apart from the account so it never goes out in a response (ACCOUNT 5-1-3).
   compliance?: Record<string, Compliance>;
   characters?: StoredCharacter[];
+  // The admin's exit feedback settings (CHAT BE 4-2-14).
+  exit_feedback?: { enabled: boolean; min_turns: number; rollout_pct: number };
   // Who reported which character.
   reports?: { account_id: string; character_id: string }[];
   // Credits left per member; a member starts with SIGNUP_CREDITS.
@@ -524,6 +526,20 @@ export function adminMetric(state: State, metric: string, page: number) {
   const rows = dashboardRows[metric];
   if (!rows) throw new ApiError("not_found", 404);
   return { rows: rows(page) };
+}
+/** CHAT BE 4-2-14 */
+export function adminExitFeedback(state: State) {
+  admin(state);
+  return (
+    state.exit_feedback ?? { enabled: true, min_turns: 10, rollout_pct: 100 }
+  );
+}
+export function setAdminExitFeedback(
+  state: State,
+  input: NonNullable<State["exit_feedback"]>,
+) {
+  admin(state);
+  state.exit_feedback = input;
 }
 export function adminModels(state: State) {
   admin(state);

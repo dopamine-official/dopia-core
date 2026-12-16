@@ -435,29 +435,23 @@ val DASHBOARD_METRICS: Map<String, DashboardMetric> =
         "summary" to
             events(
                 $$"""
-                SELECT uniqIf(person_id, event = '$pageview' AND $$TAIPEI_DAY = toDate(toTimeZone(now(), 'Asia/Taipei')) - 1) AS dau,
-                  uniqIf(person_id, event = '$pageview' AND properties.is_member = true
-                    AND $$TAIPEI_DAY = toDate(toTimeZone(now(), 'Asia/Taipei')) - 1) AS dau_member,
-                  uniqIf(person_id, event = '$pageview' AND timestamp >= now() - INTERVAL 7 DAY) AS wau,
-                  uniqIf(person_id, event = '$pageview' AND properties.is_member = true AND timestamp >= now() - INTERVAL 7 DAY) AS wau_member,
-                  uniqIf(person_id, event = '$pageview') AS mau,
-                  uniqIf(person_id, event = '$pageview' AND properties.is_member = true) AS mau_member,
+                SELECT uniqIf(person_id, $$TAIPEI_DAY = toDate(toTimeZone(now(), 'Asia/Taipei')) - 1) AS dau,
+                  uniqIf(person_id, timestamp >= now() - INTERVAL 7 DAY) AS wau,
+                  uniq(person_id) AS mau,
                   if(mau = 0, NULL, round(dau / mau * 100, 1)) AS stickiness_pct,
-                  countIf(event = 'server_turn_completed') AS turns,
-                  uniqIf(person_id, event = 'server_turn_completed') AS chatters,
+                  count() AS turns, mau AS chatters,
                   if(chatters = 0, NULL, round(turns / chatters, 1)) AS turns_per_chatter
-                FROM events WHERE timestamp >= now() - INTERVAL 30 DAY AND event IN ('$pageview', 'server_turn_completed')
+                FROM events WHERE timestamp >= now() - INTERVAL 30 DAY AND event = 'server_turn_completed'
                 """,
             ),
         "daily" to
             events(
                 $$"""
-                SELECT $$TAIPEI_DAY AS day, uniqIf(person_id, event = '$pageview') AS dau,
-                  uniqIf(person_id, event = '$pageview' AND properties.is_member = true) AS dau_member,
+                SELECT $$TAIPEI_DAY AS day,
                   uniqIf(person_id, event = 'server_turn_completed') AS chatters,
                   uniqIf(person_id, event = 'server_login_succeeded' AND properties.is_new_member = true) AS new_members
                 FROM events WHERE timestamp >= now() - INTERVAL 30 DAY
-                  AND event IN ('$pageview', 'server_turn_completed', 'server_login_succeeded')
+                  AND event IN ('server_turn_completed', 'server_login_succeeded')
                 GROUP BY day ORDER BY day DESC
                 """,
             ),
@@ -484,8 +478,8 @@ val DASHBOARD_METRICS: Map<String, DashboardMetric> =
                 FROM (SELECT person_id,
                     toDate(toTimeZone(minIf(timestamp, event = 'server_login_succeeded' AND properties.is_new_member = true), 'Asia/Taipei'))
                       AS signup_day,
-                    groupUniqArrayIf($$TAIPEI_DAY, event = '$pageview') AS active_days
-                  FROM events WHERE timestamp >= now() - INTERVAL 30 DAY AND event IN ('$pageview', 'server_login_succeeded')
+                    groupUniqArrayIf($$TAIPEI_DAY, event = 'server_turn_completed') AS active_days
+                  FROM events WHERE timestamp >= now() - INTERVAL 30 DAY AND event IN ('server_turn_completed', 'server_login_succeeded')
                   GROUP BY person_id HAVING countIf(event = 'server_login_succeeded' AND properties.is_new_member = true) > 0)
                 GROUP BY n ORDER BY n
                 """,
@@ -501,8 +495,8 @@ val DASHBOARD_METRICS: Map<String, DashboardMetric> =
                 FROM (SELECT person_id,
                     toDate(toStartOfWeek(toDate(toTimeZone(
                       minIf(timestamp, event = 'server_login_succeeded' AND properties.is_new_member = true), 'Asia/Taipei')), 1)) AS signup_week,
-                    groupUniqArrayIf(toDate(toStartOfWeek($$TAIPEI_DAY, 1)), event = '$pageview') AS active_weeks
-                  FROM events WHERE timestamp >= now() - INTERVAL 70 DAY AND event IN ('$pageview', 'server_login_succeeded')
+                    groupUniqArrayIf(toDate(toStartOfWeek($$TAIPEI_DAY, 1)), event = 'server_turn_completed') AS active_weeks
+                  FROM events WHERE timestamp >= now() - INTERVAL 70 DAY AND event IN ('server_turn_completed', 'server_login_succeeded')
                   GROUP BY person_id HAVING countIf(event = 'server_login_succeeded' AND properties.is_new_member = true) > 0)
                 GROUP BY n ORDER BY n
                 """,
@@ -686,13 +680,15 @@ val DASHBOARD_METRICS: Map<String, DashboardMetric> =
             DashboardMetric(
                 DashboardSource.USER,
                 $$"""
-                SELECT toString(uuid) AS id, formatDateTime(toTimeZone(timestamp, 'Asia/Taipei'), '%Y-%m-%d %H:%i:%S') AS ts, event,
+                SELECT id, ts, event, page, path, character_id, room_id, turn_index, reason, error_code, model, referrer, utm_source, total
+                FROM (SELECT toString(uuid) AS id, formatDateTime(toTimeZone(timestamp, 'Asia/Taipei'), '%Y-%m-%d %H:%i:%S') AS ts, event,
                   properties.page AS page, properties.$pathname AS path, properties.character_id AS character_id,
                   properties.room_id AS room_id, properties.turn_index AS turn_index, properties.reason AS reason,
                   properties.error_code AS error_code, properties.$ai_model AS model, properties.$referring_domain AS referrer,
-                  properties.utm_source AS utm_source, count() OVER () AS total
-                FROM events WHERE timestamp >= now() - INTERVAL 30 DAY AND $$THE_USER AND $$NOT_AI_DETAIL
-                ORDER BY timestamp ASC, uuid ASC LIMIT 100 OFFSET {offset}
+                  properties.utm_source AS utm_source, count() OVER () AS total,
+                  row_number() OVER (ORDER BY timestamp ASC, uuid ASC) AS rn
+                FROM events WHERE timestamp >= now() - INTERVAL 30 DAY AND $$THE_USER AND $$NOT_AI_DETAIL)
+                WHERE rn > {offset} ORDER BY rn LIMIT 100
                 """,
                 pageSize = 100,
             ),
@@ -724,16 +720,17 @@ val DASHBOARD_METRICS: Map<String, DashboardMetric> =
             DashboardMetric(
                 DashboardSource.USER,
                 $$"""
-                SELECT toString(uuid) AS id, formatDateTime(toTimeZone(timestamp, 'Asia/Taipei'), '%Y-%m-%d %H:%i:%S') AS ts,
+                SELECT id, ts, character_name, is_error, user_text, user_len, reply_text, reply_len, total
+                FROM (SELECT toString(uuid) AS id, formatDateTime(toTimeZone(timestamp, 'Asia/Taipei'), '%Y-%m-%d %H:%i:%S') AS ts,
                   properties.character_name AS character_name, is_error,
                   substringUTF8(JSONExtractString(toString(input), -1, 'content'), 1, 1000) AS user_text,
                   lengthUTF8(JSONExtractString(toString(input), -1, 'content')) AS user_len,
                   substringUTF8(JSONExtractString(toString(output_choices), 1, 'content'), 1, 1500) AS reply_text,
                   lengthUTF8(JSONExtractString(toString(output_choices), 1, 'content')) AS reply_len,
-                  count() OVER () AS total
+                  count() OVER () AS total, row_number() OVER (ORDER BY timestamp DESC, uuid DESC) AS rn
                 FROM posthog.ai_events WHERE timestamp >= now() - INTERVAL 30 DAY AND event = '$ai_generation' AND $$THE_USER
-                  AND concat('h', hex(toString(properties.character_name))) = {character}
-                ORDER BY timestamp DESC, uuid DESC LIMIT 10 OFFSET {offset}
+                  AND concat('h', hex(toString(properties.character_name))) = {character})
+                WHERE rn > {offset} ORDER BY rn LIMIT 10
                 """,
                 pageSize = 10,
                 needsCharacter = true,

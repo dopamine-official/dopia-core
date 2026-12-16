@@ -267,7 +267,7 @@ function Chart({
   );
   return (
     <>
-      {lines && (
+      {lines && series.length > 1 && (
         <div className="admin_legend">
           {series.map((s, i) => (
             <span key={s.field}>
@@ -304,12 +304,15 @@ function Plot({
   unit: string;
   lines: boolean;
 }) {
-  const [W, H, left, top] = [800, 260, 52, 20];
-  const [right, bottom] = [W - 12, H - 28];
+  const [W, H, left, top] = [800, 290, 52, 20];
+  const [right, bottom] = [W - 12, H - 52];
   const value = (row: Row, field: string) => Number(row[field]) || 0;
-  const max = niceMax(
-    Math.max(...rows.flatMap((row) => series.map((s) => value(row, s.field)))),
-  );
+  const values = rows.flatMap((row) => series.map((s) => value(row, s.field)));
+  const peak = Math.max(...values);
+  // Counts get whole-number ticks: the top is 4 nice whole steps, never 0.5 people.
+  const max = values.every(Number.isInteger)
+    ? 4 * niceMax(Math.ceil(peak / 4))
+    : niceMax(peak);
   const y = (v: number) => bottom - (v / max) * (bottom - top);
   const n = rows.length;
   const band = (right - left) / n;
@@ -317,14 +320,45 @@ function Plot({
     lines
       ? left + 16 + ((right - left - 20) * i) / Math.max(1, n - 1)
       : left + band * i + band / 2;
-  const every = Math.ceil(n / Math.max(1, Math.floor((right - left) / 56)));
   const bar = Math.min(band * 0.75, 48);
+  const md = (row: Row) => {
+    const [, m, d] = String(row.day).split("-");
+    return `${m}/${d}`;
+  };
+  // The day nearest the pointer gets a guide line and a box with its values.
+  const [hover, setHover] = useState<number | null>(null);
+  const point = (event: React.MouseEvent<SVGSVGElement>) => {
+    const box = event.currentTarget.getBoundingClientRect();
+    const px = ((event.clientX - box.left) / box.width) * W;
+    const i = lines
+      ? Math.round(
+          ((px - left - 16) * Math.max(1, n - 1)) / (right - left - 20),
+        )
+      : Math.floor((px - left) / band);
+    setHover(Math.min(n - 1, Math.max(0, i)));
+  };
+  const tip = hover === null ? null : rows[hover];
+  const tipLines = tip
+    ? series.map(
+        (s) =>
+          `${s.name ? s.name + " " : ""}${num(value(tip, s.field))}${unit}`,
+      )
+    : [];
+  const tipW = 24 + 8 * Math.max(5, ...tipLines.map((l) => l.length));
+  const tipX =
+    hover === null
+      ? 0
+      : x(hover) + 12 + tipW > right
+        ? x(hover) - 12 - tipW
+        : x(hover) + 12;
   return (
     <svg
       className="admin_chart"
       viewBox={`0 0 ${W} ${H}`}
       role="img"
       aria-label={label}
+      onMouseMove={point}
+      onMouseLeave={() => setHover(null)}
     >
       {[0, 1, 2, 3, 4].map((k) => (
         <g key={k}>
@@ -339,13 +373,18 @@ function Plot({
           </text>
         </g>
       ))}
-      {rows.map((row, i) =>
-        (n - 1 - i) % every === 0 ? (
-          <text key={i} x={x(i)} y={H - 8} textAnchor="middle">
-            {String(row.day).slice(5)}
-          </text>
-        ) : null,
-      )}
+      {rows.map((row, i) => (
+        <text
+          key={i}
+          className="admin_day"
+          x={x(i)}
+          y={bottom + 14}
+          textAnchor="end"
+          transform={`rotate(-45 ${x(i)} ${bottom + 14})`}
+        >
+          {md(row)}
+        </text>
+      ))}
       {lines
         ? series.map((s, k) => (
             <g key={s.field} style={{ color: COLORS[k] }}>
@@ -360,17 +399,14 @@ function Plot({
                   )
                   .join("")}
               />
-              {rows.map((row, i) => (
+              {tip && (
                 <circle
-                  key={i}
-                  cx={x(i)}
-                  cy={y(value(row, s.field))}
-                  r={3}
+                  cx={x(hover!)}
+                  cy={y(value(tip, s.field))}
+                  r={4}
                   fill="currentColor"
-                >
-                  <title>{`${row.day}\n${s.name} ${num(row[s.field])}${unit}`}</title>
-                </circle>
-              ))}
+                />
+              )}
             </g>
           ))
         : rows.map((row, i) => {
@@ -384,10 +420,8 @@ function Plot({
                   height={Math.max(0, bottom - y(v))}
                   rx={2}
                   fill={COLORS[0]}
-                >
-                  <title>{`${row.day}\n${num(v)}${unit}`}</title>
-                </rect>
-                {n <= 14 && (
+                />
+                {v !== 0 && (
                   <text
                     className="admin_val"
                     x={x(i)}
@@ -400,6 +434,31 @@ function Plot({
               </g>
             );
           })}
+      {tip && (
+        <g className="admin_tip" pointerEvents="none">
+          <line x1={x(hover!)} x2={x(hover!)} y1={top} y2={bottom} />
+          <rect
+            x={tipX}
+            y={top}
+            width={tipW}
+            height={28 + 20 * tipLines.length}
+            rx={6}
+          />
+          <text x={tipX + 12} y={top + 20}>
+            {md(tip)}
+          </text>
+          {tipLines.map((l, k) => (
+            <text
+              key={k}
+              className="admin_val"
+              x={tipX + 12}
+              y={top + 42 + 20 * k}
+            >
+              {l}
+            </text>
+          ))}
+        </g>
+      )}
     </svg>
   );
 }
@@ -501,12 +560,7 @@ function Grid({
 function Performance() {
   const people = (field: string, label: string) => (
     <Card label={label} metric="summary">
-      {(r) => (
-        <>
-          <Big value={num(r?.[field])} unit="명" />
-          <Sub>회원 {num(r?.[`${field}_member`])}명</Sub>
-        </>
-      )}
+      {(r) => <Big value={num(r?.[field])} unit="명" />}
     </Card>
   );
   const retention = (metric: string, prefix: string) => (
@@ -556,11 +610,7 @@ function Performance() {
           lines
           unit="명"
           label="최근 30일 동안의 일별 활성 사용자 수 선 차트"
-          series={[
-            { field: "dau", name: "화면을 본 사용자" },
-            { field: "dau_member", name: "그중 회원" },
-            { field: "chatters", name: "채팅한 사용자" },
-          ]}
+          series={[{ field: "chatters", name: "채팅한 사용자" }]}
         />
       </Section>
       <Section title="일별 신규 가입 (최근 30일)">

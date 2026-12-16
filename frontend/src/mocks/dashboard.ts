@@ -44,12 +44,9 @@ export const dashboardRows: Record<string, (page: number) => Row[]> = {
   summary: () => [
     {
       dau: 12,
-      dau_member: 7,
       wau: 54,
-      wau_member: 30,
-      mau: 180,
-      mau_member: 95,
-      stickiness_pct: 6.7,
+      mau: 80,
+      stickiness_pct: 15,
       turns: 2400,
       chatters: 80,
       turns_per_chatter: 30,
@@ -58,8 +55,6 @@ export const dashboardRows: Record<string, (page: number) => Row[]> = {
   daily: () =>
     days.map((day, i) => ({
       day,
-      dau: 10 + (i % 7),
-      dau_member: 5 + (i % 4),
       chatters: 4 + (i % 5),
       new_members: i % 3,
     })),

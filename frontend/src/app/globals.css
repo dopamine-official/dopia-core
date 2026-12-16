@@ -3430,6 +3430,17 @@ body:has(.ce_app) .toast.visible {
 .admin_chart .admin_val {
   fill: var(--ink);
 }
+.admin_chart .admin_day {
+  font-size: 10px;
+}
+.admin_tip line {
+  stroke: var(--muted);
+  stroke-dasharray: 3 3;
+}
+.admin_tip rect {
+  fill: var(--a-panel);
+  stroke: var(--line);
+}
 .admin_scroll {
   overflow-x: auto;
 }

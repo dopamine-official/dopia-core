@@ -33,7 +33,6 @@ data class AppProperties(
         val posthogApiHost: String = "https://us.posthog.com",
         /** A personal API key with query read access to both projects. */
         val posthogPersonalApiKey: String = "",
-        val posthogDevProjectId: String = "",
         val posthogProdProjectId: String = "",
         /** The whole service account key JSON; it needs BigQuery read and job access. */
         val gcpServiceAccountJson: String = "",

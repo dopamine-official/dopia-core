@@ -142,12 +142,6 @@ test("metrics are kept 5 minutes; refresh and the environment read again", async
   expect(refreshed).toHaveLength(5);
   for (const url of refreshed)
     expect(url.searchParams.get("refresh")).toBe("true");
-
-  const beforeProd = seen.length;
-  await page.getByLabel("환경").selectOption("prod");
-  await expect.poll(() => seen.length).toBe(beforeProd + 5);
-  for (const url of seen.slice(beforeProd))
-    expect(url.searchParams.get("env")).toBe("prod");
 });
 
 // CHAT-WEB-62

@@ -3281,15 +3281,6 @@ body:has(.ce_app) .toast.visible {
   stroke-width: 2;
   stroke-linecap: round;
 }
-.admin_env {
-  margin: 0 12px 12px;
-  height: 36px;
-  padding: 0 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--a-input);
-  color: var(--ink);
-}
 .admin_menu {
   display: flex;
   flex-direction: column;

@@ -24,7 +24,6 @@ const metricSchema = z.object({
   ),
 });
 
-export type Env = "dev" | "prod";
 export type Trace = {
   uid: string;
   page: number;
@@ -33,12 +32,7 @@ export type Trace = {
 };
 export const noTrace: Trace = { uid: "", page: 1, chatPage: 1, character: "" };
 
-const Dash = createContext<{ env: Env; lost: () => void }>({
-  env: "dev",
-  lost: () => {},
-});
-// PostHog billing and GCP cost read the same whatever the environment (CHAT BE 4-2-13).
-const NO_ENV = new Set(["gcp_cost", "ph_spend", "ph_usage", "ph_events_daily"]);
+const Dash = createContext<{ lost: () => void }>({ lost: () => {} });
 // Set while the refresh button reads again, so those reads skip the server's 5 minutes.
 let forceRefresh = false;
 
@@ -47,13 +41,12 @@ function useMetric(
   params: Record<string, string | number> = {},
   enabled = true,
 ) {
-  const { env, lost } = useContext(Dash);
-  const all = NO_ENV.has(metric) ? params : { env, ...params };
+  const { lost } = useContext(Dash);
   const result = useQuery({
-    queryKey: ["admin_metric", metric, all],
+    queryKey: ["admin_metric", metric, params],
     queryFn: ({ signal }) => {
       const search = new URLSearchParams(
-        Object.entries(all).map(([key, value]) => [key, String(value)]),
+        Object.entries(params).map(([key, value]) => [key, String(value)]),
       );
       if (forceRefresh) search.set("refresh", "true");
       return api(`/admin/dashboard/${metric}?${search}`, metricSchema, {
@@ -121,21 +114,19 @@ function Status({
 
 export function Dashboard({
   menu,
-  env,
   lost,
   trace,
   setTrace,
   traceUser,
 }: {
   menu: string;
-  env: Env;
   lost: () => void;
   trace: Trace;
   setTrace: (trace: Trace) => void;
   traceUser: (uid: string) => void;
 }) {
   return (
-    <Dash.Provider value={{ env, lost }}>
+    <Dash.Provider value={{ lost }}>
       {menu === "performance" ? (
         <Performance />
       ) : menu === "cost" ? (

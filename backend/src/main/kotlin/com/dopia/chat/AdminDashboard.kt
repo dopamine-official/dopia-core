@@ -66,18 +66,16 @@ class AdminDashboard(
     fun rows(
         id: String,
         metric: DashboardMetric,
-        env: String,
         values: Map<String, Any>,
         refresh: Boolean,
     ): JsonNode {
-        val usesEnv = metric.source == DashboardSource.EVENTS || metric.source == DashboardSource.USER
-        val key = "$id|${if (usesEnv) env else ""}|$values"
+        val key = "$id|$values"
         val now = Instant.now()
         if (!refresh) cache[key]?.takeIf { it.first.isAfter(now) }?.let { return it.second }
         val rows =
             try {
                 when (metric.source) {
-                    DashboardSource.EVENTS, DashboardSource.USER -> posthog(env, metric.query, values)
+                    DashboardSource.EVENTS, DashboardSource.USER -> posthog(metric.query, values)
 
                     DashboardSource.BIGQUERY -> bigquery(metric.query)
 
@@ -96,12 +94,11 @@ class AdminDashboard(
     }
 
     private fun posthog(
-        env: String,
         query: String,
         values: Map<String, Any>,
     ): JsonNode {
         val s = settings
-        val project = if (env == "prod") s.posthogProdProjectId else s.posthogDevProjectId
+        val project = s.posthogProdProjectId
         if (s.posthogPersonalApiKey.isBlank() || project.isBlank()) throw missing("posthog")
         val body = mapOf("query" to mapOf("kind" to "HogQLQuery", "query" to query, "values" to values))
         val json =
@@ -241,7 +238,6 @@ class AdminDashboardController(
     fun get(
         request: HttpServletRequest,
         @PathVariable("metric") id: String,
-        @RequestParam env: String?,
         @RequestParam uid: String?,
         @RequestParam page: String?,
         @RequestParam character: String?,
@@ -253,7 +249,6 @@ class AdminDashboardController(
         val user = metric.source == DashboardSource.USER
         val errors =
             listOfNotNull(
-                FieldError("env", "format").takeIf { env != null && env != "dev" && env != "prod" },
                 FieldError("uid", "required").takeIf { user && uid == null },
                 FieldError("uid", "format").takeIf { uid != null && !UID.matches(uid) },
                 FieldError("page", "range").takeIf { page != null && (page.toIntOrNull() ?: 0) !in 1..9999 },
@@ -268,7 +263,7 @@ class AdminDashboardController(
                 if (metric.pageSize > 0) put("offset", (pageNumber - 1) * metric.pageSize)
                 if (metric.needsCharacter) put("character", character!!)
             }
-        return DashboardRows(dashboard.rows(id, metric, env ?: "dev", values, refresh == "true"))
+        return DashboardRows(dashboard.rows(id, metric, values, refresh == "true"))
     }
 
     private companion object {

@@ -101,18 +101,6 @@ export type Room = z.infer<typeof roomSchema>;
 export const collectionSchema = z.object({
   images: z.array(z.object({ image_url: z.string().nullable() })),
 });
-const adminModelSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  provider: z.string(),
-  credits_per_turn: z.number(),
-  enabled: z.boolean(),
-  is_default: z.boolean(),
-});
-export type AdminModel = z.infer<typeof adminModelSchema>;
-export const adminModelsSchema = z.object({
-  models: z.array(adminModelSchema),
-});
 export const recentSchema = z.object({
   chats: z.array(
     z.object({

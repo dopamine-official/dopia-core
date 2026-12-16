@@ -1,6 +1,5 @@
 package com.dopia.account
 
-import com.dopia.chat.Admins
 import com.dopia.common.ApiException
 import com.dopia.common.AppEvents
 import com.dopia.common.Cookies
@@ -24,7 +23,6 @@ class AuthController(
     private val accounts: AccountService,
     private val cookies: Cookies,
     private val events: AppEvents,
-    private val admins: Admins,
 ) {
     private val log = LoggerFactory.getLogger(AuthController::class.java)
 
@@ -49,15 +47,6 @@ class AuthController(
         return redirect(HttpStatus.FOUND, oauth.authorizeUrl(state.state))
     }
 
-    /** Admin login, apart from the service: no account, no service session (CHAT BE 4-2-11). */
-    @GetMapping("/google/admin/start")
-    fun adminStart(response: HttpServletResponse): ResponseEntity<Void> {
-        if (!oauth.isConfigured()) return redirect(HttpStatus.FOUND, oauth.webUrl(ADMIN_PAGE))
-        val state = oauth.newState(ADMIN_PAGE, null, null, admin = true)
-        cookies.setLoginState(response, oauth.sign(state))
-        return redirect(HttpStatus.FOUND, oauth.authorizeUrl(state.state, selectAccount = true))
-    }
-
     @GetMapping("/google/callback")
     fun googleCallback(
         @RequestParam(required = false) code: String?,
@@ -79,7 +68,6 @@ class AuthController(
                 visitor(null)?.let { loginFailed(it, provider, "state_mismatch") }
                 return redirect(status, oauth.loginModalUrl("/", failed = true))
             }
-        if (saved.admin) return adminCallback(code, state, error, saved, response)
         if (error != null) {
             visitor(saved.guestAccountId)?.let {
                 events.record(it, "server_login_cancelled", mapOf("provider" to provider))
@@ -102,32 +90,6 @@ class AuthController(
         return redirect(status, oauth.webUrl(saved.returnTo))
     }
 
-    /** An admin address gets the admin session; any other account is turned away (CHAT BE 4-2-11). */
-    private fun adminCallback(
-        code: String?,
-        state: String?,
-        error: String?,
-        saved: LoginState,
-        response: HttpServletResponse,
-    ): ResponseEntity<Void> {
-        if (error != null) return redirect(HttpStatus.FOUND, oauth.webUrl(ADMIN_PAGE))
-        val profile =
-            try {
-                if (state != saved.state) throw LoginFailed("state mismatch")
-                if (code.isNullOrBlank()) throw LoginFailed("code missing")
-                oauth.exchange(code)
-            } catch (failure: Exception) {
-                log.warn("admin login failed: {}", failure.message)
-                return redirect(HttpStatus.FOUND, oauth.webUrl(ADMIN_PAGE))
-            }
-        if (!admins.isAdmin(profile.email, profile.emailVerified)) {
-            log.info("admin login refused")
-            return redirect(HttpStatus.FOUND, oauth.webUrl("$ADMIN_PAGE?denied=1"))
-        }
-        admins.startSession(profile.email!!, response)
-        return redirect(HttpStatus.FOUND, oauth.webUrl(ADMIN_PAGE))
-    }
-
     /** `server_login_failed` (TRACKING-PLAN 8-1-3). */
     private fun loginFailed(
         accountId: java.util.UUID,
@@ -144,8 +106,4 @@ class AuthController(
             .header(HttpHeaders.LOCATION, location)
             .header(HttpHeaders.CACHE_CONTROL, "no-store")
             .build()
-
-    companion object {
-        private const val ADMIN_PAGE = "/admin"
-    }
 }

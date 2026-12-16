@@ -8,7 +8,6 @@ import {
 import { ageConfig, regionToday, type Locale } from "@/i18n";
 import { sceneTag } from "@/lib/scene-images";
 import { consentItems } from "./consents";
-import { dashboardRows } from "./dashboard";
 import {
   characters,
   characterInfo,
@@ -85,8 +84,6 @@ export type State = {
   // Kept apart from the account so it never goes out in a response (ACCOUNT 5-1-3).
   compliance?: Record<string, Compliance>;
   characters?: StoredCharacter[];
-  // The admin's exit feedback settings (CHAT BE 4-2-14).
-  exit_feedback?: { enabled: boolean; min_turns: number; rollout_pct: number };
   // Who reported which character.
   reports?: { account_id: string; character_id: string }[];
   // Credits left per member; a member starts with SIGNUP_CREDITS.
@@ -95,8 +92,6 @@ export type State = {
   attendance?: Record<string, string>;
   // The chat models, as an admin left them (CHAT BE 3-2-7).
   models?: StoredModel[];
-  // The admin login, apart from the member's (CHAT BE 5-1-1).
-  admin_session?: boolean;
 };
 export type StoredModel = {
   id: string;
@@ -510,42 +505,7 @@ export function setRoomModel(state: State, roomId: string, modelId: string) {
   if (!model.enabled) throw new ApiError("model_disabled", 409);
   room.model_id = model.id;
 }
-/** The preview signs the admin in without Google and never lets it lapse (CHAT BE 5-1-1). */
-function admin(state: State) {
-  if (!state.admin_session) throw new ApiError("not_found", 404);
-}
-export function adminLogin(state: State) {
-  state.admin_session = true;
-}
-export function adminLogout(state: State) {
-  state.admin_session = false;
-}
-/** CHAT BE 4-2-13, with made-up rows. */
-export function adminMetric(state: State, metric: string, page: number) {
-  admin(state);
-  const rows = dashboardRows[metric];
-  if (!rows) throw new ApiError("not_found", 404);
-  return { rows: rows(page) };
-}
-/** CHAT BE 4-2-14 */
-export function adminExitFeedback(state: State) {
-  admin(state);
-  return (
-    state.exit_feedback ?? { enabled: true, min_turns: 10, rollout_pct: 100 }
-  );
-}
-export function setAdminExitFeedback(
-  state: State,
-  input: NonNullable<State["exit_feedback"]>,
-) {
-  admin(state);
-  state.exit_feedback = input;
-}
-export function adminModels(state: State) {
-  admin(state);
-  return { models: models(state) };
-}
-/** CHAT BE 4-2-11 */
+/** CHAT BE 4-2-11: what the admin app does to a model; the preview asks for no key. */
 export function updateAdminModel(
   state: State,
   modelId: string,
@@ -556,7 +516,6 @@ export function updateAdminModel(
     is_default?: boolean;
   },
 ) {
-  admin(state);
   const all = models(state);
   const model = all.find((value) => value.id === modelId);
   if (!model) throw new ApiError("not_found", 404);

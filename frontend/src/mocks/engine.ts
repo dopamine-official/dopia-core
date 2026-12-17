@@ -427,6 +427,7 @@ export function home(state: State, locale: Locale) {
           tagline: value.texts[locale].tagline,
           creator_name: value.creator_name,
           image_count: value.images?.length ?? 0,
+          is_adult: value.is_adult,
         })),
       },
     ],

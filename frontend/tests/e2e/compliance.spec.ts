@@ -124,6 +124,13 @@ test("SAFE off asks an unverified member for gender and birth date once", async 
   await submit.click();
   await expect(dialog).toBeHidden();
   await expect(toggle).toHaveAttribute("aria-checked", "false");
+  // Only the adult card carries the rating mark.
+  await expect(
+    page
+      .getByRole("button", { name: "밤의 라운지, 레이 대화 시작", exact: true })
+      .locator(".rating_badge"),
+  ).toBeVisible();
+  await expect(page.locator(".rating_badge")).toHaveCount(1);
 });
 
 test("an underage submission is refused and SAFE stays on", async ({

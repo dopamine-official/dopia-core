@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 import { homeSchema, openSchema } from "@/lib/contracts";
 import { errorMessageKey } from "@/lib/errors";
 import { errorCode, track } from "@/lib/analytics";
+import { ageConfig } from "@/i18n";
 import { Screen, useRetry } from "./page";
 import { useSession } from "./providers";
 import { ErrorState, Footer, Loading, SiteHeader } from "./ui";
@@ -238,6 +239,14 @@ function HomeScreen() {
                                 {character.name[0]}
                               </span>
                             )}
+                            {character.is_adult &&
+                              ageConfig.rating_mark_url && (
+                                <img
+                                  className="rating_badge"
+                                  src={ageConfig.rating_mark_url}
+                                  alt={t("account.adult.rating_mark_alt")}
+                                />
+                              )}
                           </div>
                           <div className="card_title">
                             <h2>{character.name}</h2>

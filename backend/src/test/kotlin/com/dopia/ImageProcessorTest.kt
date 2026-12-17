@@ -6,6 +6,7 @@ import com.dopia.character.ImageProcessor
 import com.dopia.character.ImageSize
 import com.dopia.character.InvalidImage
 import com.dopia.character.readImageSize
+import com.dopia.character.stripAnimatedWebp
 import com.dopia.config.AppProperties
 import org.junit.jupiter.api.Test
 import java.awt.image.BufferedImage
@@ -56,6 +57,68 @@ class ImageProcessorTest {
     fun `a picture keeps its shape and is never scaled up`() {
         assertEquals(ImageSize(2048, 1365), stored(processor.picture(image(3000, 2000, "png"))))
         assertEquals(ImageSize(300, 200), stored(processor.picture(image(300, 200, "png"))))
+    }
+
+    /** Two frames on a [width] x [height] canvas, with a text chunk and a chunk no frame needs. */
+    private fun animated(
+        width: Int,
+        height: Int,
+    ): ByteArray {
+        fun le(
+            value: Int,
+            size: Int,
+        ) = ByteArray(size) { (value shr (8 * it)).toByte() }
+
+        fun chunk(
+            type: String,
+            payload: ByteArray,
+        ) = type.toByteArray() + le(payload.size, 4) + payload + ByteArray(payload.size and 1)
+        val still = processor.picture(image(width, height, "png"))
+        val frame =
+            chunk(
+                "ANMF",
+                le(0, 3) + le(0, 3) + le(width - 1, 3) + le(height - 1, 3) + le(100, 3) + byteArrayOf(0) +
+                    still.copyOfRange(12, still.size) + chunk("JUNK", "x".toByteArray()),
+            )
+        // Flags: profile, exif, xmp and animation.
+        val header = chunk("VP8X", byteArrayOf(0x2e) + ByteArray(3) + le(width - 1, 3) + le(height - 1, 3))
+        val body = header + chunk("ANIM", ByteArray(6)) + chunk("EXIF", "secret".toByteArray()) + frame + frame
+        return "RIFF".toByteArray() + le(body.size + 4, 4) + "WEBP".toByteArray() + body
+    }
+
+    private fun count(
+        bytes: ByteArray,
+        word: String,
+    ) = String(bytes, Charsets.ISO_8859_1).windowed(word.length).count { it == word }
+
+    @Test
+    fun `an animated webp thumbnail keeps its frames and loses the rest`() {
+        val stored = processor.thumbnail(animated(64, 64) + "tail".toByteArray())
+        assertEquals(ImageType.WEBP, detectImageType(stored))
+        assertEquals(ImageSize(64, 64), stripAnimatedWebp(stored)!!.second)
+        assertEquals(2, count(stored, "ANMF"))
+        assertEquals(0, count(stored, "EXIF") + count(stored, "JUNK") + count(stored, "tail"))
+        // Only the animation flag is left, and the file is as long as it says.
+        assertEquals(0x02, stored[20].toInt())
+        assertEquals(stored.size - 8, (0..3).sumOf { (stored[4 + it].toInt() and 0xff) shl (8 * it) })
+        // What is stored goes through again unchanged.
+        assertEquals(stored.toList(), processor.thumbnail(stored).toList())
+    }
+
+    @Test
+    fun `an animated webp is a thumbnail only as a square within the limit`() {
+        assertFailsWith<InvalidImage> { processor.thumbnail(animated(64, 32)) }
+        // The canvas says 2000 x 2000.
+        val large = animated(64, 64)
+        byteArrayOf(0xcf.toByte(), 0x07, 0, 0xcf.toByte(), 0x07, 0).copyInto(large, 24)
+        assertFailsWith<InvalidImage> { processor.thumbnail(large) }
+        assertFailsWith<InvalidImage> { processor.thumbnail(animated(64, 64).copyOf(200)) }
+        // A file that says it ends before its first chunk.
+        val short = animated(64, 64)
+        byteArrayOf(4, 0, 0, 0).copyInto(short, 4)
+        assertFailsWith<InvalidImage> { processor.thumbnail(short) }
+        // Situation and prologue images do not move.
+        assertFailsWith<InvalidImage> { processor.picture(animated(64, 64)) }
     }
 
     @Test

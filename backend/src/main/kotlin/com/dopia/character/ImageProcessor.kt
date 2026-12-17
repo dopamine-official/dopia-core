@@ -136,6 +136,95 @@ fun stripPngSideChunks(bytes: ByteArray): ByteArray? {
     return out.toByteArray()
 }
 
+/** What one frame of an animated webp is drawn from. Anything else inside a frame is dropped. */
+private val WEBP_FRAME_CHUNKS = setOf("ALPH", "VP8 ", "VP8L")
+
+/** A riff chunk: its four letter type and where its payload is. */
+private class RiffChunk(
+    val type: String,
+    val start: Int,
+    val length: Int,
+)
+
+/** The chunks laid end to end in [from, to). Null when one runs past the end. */
+private fun riffChunks(
+    bytes: ByteArray,
+    from: Int,
+    to: Int,
+): List<RiffChunk>? {
+    val chunks = mutableListOf<RiffChunk>()
+    var at = from
+    while (at + 8 <= to) {
+        val length =
+            (bytes[at + 4].toLong() and 0xff) or ((bytes[at + 5].toLong() and 0xff) shl 8) or
+                ((bytes[at + 6].toLong() and 0xff) shl 16) or ((bytes[at + 7].toLong() and 0xff) shl 24)
+        if (length > to - at - 8) return null
+        chunks += RiffChunk(String(bytes, at, 4, Charsets.US_ASCII), at + 8, length.toInt())
+        // A payload of odd length is followed by one padding byte.
+        at += 8 + length.toInt() + (length.toInt() and 1)
+    }
+    return chunks
+}
+
+/**
+ * An animated webp with only what draws it: the header, the animation settings and the frames.
+ * The frames stay as they were encoded, so the picture keeps its size; profile, text and
+ * unknown chunks and anything after the file are dropped. Null when the file is not an animated
+ * webp or a chunk runs past its end.
+ */
+fun stripAnimatedWebp(bytes: ByteArray): Pair<ByteArray, ImageSize>? {
+    fun tag(index: Int) = String(bytes, index, 4, Charsets.US_ASCII)
+
+    fun le24(index: Int) =
+        (bytes[index].toInt() and 0xff) or ((bytes[index + 1].toInt() and 0xff) shl 8) or ((bytes[index + 2].toInt() and 0xff) shl 16)
+    // RIFF, the file length, WEBP, then a VP8X chunk of ten bytes whose flags mark an animation.
+    if (bytes.size < 30 || tag(0) != "RIFF" || tag(8) != "WEBP" || tag(12) != "VP8X") return null
+    if (bytes[20].toInt() and 0x02 == 0) return null
+    val out = java.io.ByteArrayOutputStream(bytes.size)
+
+    fun write(
+        type: String,
+        payload: ByteArray,
+    ) {
+        out.write(type.toByteArray(Charsets.US_ASCII))
+        repeat(4) { out.write(payload.size shr (8 * it)) }
+        out.write(payload)
+        if (payload.size and 1 == 1) out.write(0)
+    }
+    // The length the file states for itself: what comes after it is not part of the picture.
+    val end = 8L + (le24(4).toLong() or ((bytes[7].toLong() and 0xff) shl 24))
+    if (end > bytes.size) return null
+    val chunks = riffChunks(bytes, 12, end.toInt()) ?: return null
+    val header = chunks.firstOrNull()?.takeIf { it.length == 10 } ?: return null
+    // Only the see-through and animation flags stay: the profile and text they announce are gone.
+    write("VP8X", bytes.copyOfRange(header.start, header.start + 10).also { it[0] = (it[0].toInt() and 0x12).toByte() })
+    val settings = chunks.firstOrNull { it.type == "ANIM" && it.length == 6 } ?: return null
+    write("ANIM", bytes.copyOfRange(settings.start, settings.start + 6))
+    val frames = chunks.filter { it.type == "ANMF" }
+    if (frames.isEmpty()) return null
+    for (frame in frames) {
+        // Sixteen bytes say where and how long the frame is shown; its picture follows as chunks.
+        if (frame.length < 16) return null
+        val parts = riffChunks(bytes, frame.start + 16, frame.start + frame.length) ?: return null
+        val pictures = parts.filter { it.type in WEBP_FRAME_CHUNKS }
+        if (pictures.none { it.type != "ALPH" }) return null
+        val kept = java.io.ByteArrayOutputStream(frame.length)
+        kept.write(bytes, frame.start, 16)
+        for (part in pictures) {
+            kept.write(bytes, part.start - 8, 8 + part.length)
+            if (part.length and 1 == 1) kept.write(0)
+        }
+        write("ANMF", kept.toByteArray())
+    }
+    val body = out.toByteArray()
+    val file = java.io.ByteArrayOutputStream(body.size + 12)
+    file.write("RIFF".toByteArray(Charsets.US_ASCII))
+    repeat(4) { file.write((body.size + 4) shr (8 * it)) }
+    file.write("WEBP".toByteArray(Charsets.US_ASCII))
+    file.write(body)
+    return file.toByteArray() to ImageSize(le24(24) + 1, le24(27) + 1)
+}
+
 /**
  * Turns an upload into the webp we store (CHARACTER 3-1-3). The received file is never kept:
  * decoding and encoding again drops metadata and anything appended to the file.
@@ -150,8 +239,17 @@ class ImageProcessor(
     /** A decoded image takes four bytes a pixel, so only a few are held in memory at once. */
     private val slots = java.util.concurrent.Semaphore(2)
 
-    /** The centre square, at most `thumbnailMaxPx` on a side. */
-    fun thumbnail(bytes: ByteArray): ByteArray = square(bytes, settings.thumbnailMaxPx)
+    /**
+     * The centre square, at most `thumbnailMaxPx` on a side. An animated webp keeps moving: its
+     * frames cannot be cropped or scaled here, so it has to be that square already.
+     */
+    fun thumbnail(bytes: ByteArray): ByteArray {
+        val (animation, size) = stripAnimatedWebp(bytes) ?: return square(bytes, settings.thumbnailMaxPx)
+        if (size.width != size.height || size.width > settings.thumbnailMaxPx) {
+            throw InvalidImage("an animated thumbnail is a square of at most ${settings.thumbnailMaxPx}px")
+        }
+        return animation
+    }
 
     /** The centre square, at most [maxPx] on a side. Never scaled up. */
     fun square(

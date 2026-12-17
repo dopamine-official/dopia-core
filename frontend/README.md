@@ -54,7 +54,7 @@ npm run dev
 
 ## 언어 설정
 
-`src/i18n/deployment.json`의 `profile`로 노출 언어를 선택합니다.
+`src/i18n/deployment.json`의 `profile`로 노출 언어를 선택합니다. 배포 환경은 환경변수 `NEXT_PUBLIC_REGION_PROFILE`로 이 값을 바꿉니다(실서비스는 `taiwan`). 백엔드는 같은 값을 `REGION_PROFILE`로 받습니다.
 
 지역 목록과 기본값은 `src/i18n/regions/index.json`의 `default_region`, `default_locale`, `regions`에 있습니다. `regions/TW.json`은 `code`, `enabled`, `locale.default`, `locale.supported` 구조로 대만 배포 언어를 정의합니다. 개발 중 한국어를 추가하는 설정은 별도 `profiles.json`에 두고, 코드는 `regionConfig()`로 합쳐진 설정을 읽습니다. 가입 연령·법적 문서·운영 데이터 보존 정책은 이번 프로토타입에서 설정하지 않습니다.
 

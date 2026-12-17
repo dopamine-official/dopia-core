@@ -4,7 +4,12 @@ import config from "../../next.config";
 describe("short links", () => {
   it("send each channel code to home with its UTM values", async () => {
     const redirects = await config.redirects!();
-    expect(redirects).toHaveLength(10);
+    expect(redirects).toHaveLength(15);
+    expect(redirects).toContainEqual({
+      source: "/th",
+      destination: "/?utm_source=threads&utm_medium=social",
+      permanent: false,
+    });
     expect(redirects).toContainEqual({
       source: "/th/:content/:term",
       destination:

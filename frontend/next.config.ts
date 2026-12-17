@@ -24,12 +24,14 @@ const config: NextConfig = {
   skipTrailingSlashRedirect: true,
   async redirects() {
     return Object.entries(SHORT_LINKS).flatMap(([code, [source, medium]]) => {
-      const home = `/?utm_source=${source}&utm_medium=${medium}&utm_content=:content`;
+      const home = `/?utm_source=${source}&utm_medium=${medium}`;
+      const placed = `${home}&utm_content=:content`;
       return [
-        { source: `/${code}/:content`, destination: home, permanent: false },
+        { source: `/${code}`, destination: home, permanent: false },
+        { source: `/${code}/:content`, destination: placed, permanent: false },
         {
           source: `/${code}/:content/:term`,
-          destination: `${home}&utm_term=:term`,
+          destination: `${placed}&utm_term=:term`,
           permanent: false,
         },
       ];

@@ -49,7 +49,7 @@ class AccountController(
     fun me(
         identity: Identity,
         locale: RequestLocale,
-    ): AccountView = service.me(identity, locale.region)
+    ): AccountView = service.me(identity, locale.region).shownIn(locale.locale)
 
     @PatchMapping("/me", consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
     fun updateProfile(
@@ -57,7 +57,7 @@ class AccountController(
         locale: RequestLocale,
         @RequestParam(required = false) nickname: String?,
         @RequestPart(required = false) photo: MultipartFile?,
-    ): AccountView = service.updateProfile(identity, nickname, photo?.takeIf { !it.isEmpty }?.bytes, locale.region)
+    ): AccountView = service.updateProfile(identity, nickname, photo?.takeIf { !it.isEmpty }?.bytes, locale.region).shownIn(locale.locale)
 
     @PatchMapping("/me/adult_mode", consumes = [MediaType.APPLICATION_JSON_VALUE])
     fun updateAdultMode(
@@ -66,7 +66,7 @@ class AccountController(
         @RequestBody body: AdultModeRequest,
     ): AccountView {
         val value = body.adultMode ?: throw ApiException.invalidInput(com.dopia.common.FieldError("adult_mode", "required"))
-        return service.updateAdultMode(identity, value, locale.region)
+        return service.updateAdultMode(identity, value, locale.region).shownIn(locale.locale)
     }
 
     @PostMapping("/me/adult_verification", consumes = [MediaType.APPLICATION_JSON_VALUE])
@@ -74,7 +74,7 @@ class AccountController(
         identity: Identity,
         locale: RequestLocale,
         @RequestBody body: AdultVerificationRequest,
-    ): AccountView = service.verifyAdult(identity, body.gender, body.birthDate, locale.region)
+    ): AccountView = service.verifyAdult(identity, body.gender, body.birthDate, locale.region).shownIn(locale.locale)
 
     @PostMapping("/me/consents", consumes = [MediaType.APPLICATION_JSON_VALUE])
     fun recordConsents(
@@ -88,7 +88,7 @@ class AccountController(
                 val version = it.version ?: throw ApiException.invalidInput(com.dopia.common.FieldError("items.version", "required"))
                 id to version
             } ?: throw ApiException.invalidInput(com.dopia.common.FieldError("items", "required"))
-        return service.recordConsents(identity, items, locale.region)
+        return service.recordConsents(identity, items, locale.region).shownIn(locale.locale)
     }
 
     @PostMapping("/logout")

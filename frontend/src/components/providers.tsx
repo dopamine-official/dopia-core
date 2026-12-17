@@ -11,6 +11,7 @@ import {
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  readAccount,
   refreshSession,
   safeReturnTo,
   setApiContext,
@@ -379,6 +380,9 @@ export function Providers({ children }: { children: ReactNode }) {
     setApiContext(resolved, accountRef.current?.account_id);
     setAnalyticsLocale(resolved);
     setLocaleState(resolved);
+    // A default nickname comes in the request language (ACCOUNT web 2-2).
+    const id = accountRef.current?.account_id;
+    if (id) void readAccount(id).then(applyAccount, () => {});
   }
   const t = useCallback(
     (key: string, params?: Record<string, string | number>) =>

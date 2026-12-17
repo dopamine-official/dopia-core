@@ -127,7 +127,7 @@ class CharacterService(
     ): HomeResponse {
         val visible = repository.visibleCharacters().filter { adultAllowed || !it.isAdult }
         // The creator's current nickname (4-1-1 step 7). A character whose creator is gone is left out.
-        val creators = accounts.profiles(visible.map { it.creatorId }.toSet())
+        val creators = accounts.profiles(visible.map { it.creatorId }.toSet(), locale)
         val characters = visible.filter { it.creatorId in creators }.associateBy { it.id }
         val membership = repository.sectionCharacters().groupBy { it.sectionId }
         val imageCounts = repository.publicImageCounts()

@@ -2,6 +2,14 @@ import path from "node:path";
 import type { NextConfig } from "next";
 // pnpm links packages from the workspace root, so Turbopack must resolve from there.
 const workspaceRoot = path.join(import.meta.dirname, "..");
+// Short addresses for promo posts (TRACKING-PLAN 2): /th/post/1218 lands on home with UTM.
+const SHORT_LINKS: Record<string, [source: string, medium: string]> = {
+  th: ["threads", "social"],
+  ig: ["instagram", "social"],
+  ds: ["discord", "community"],
+  dc: ["dcard", "community"],
+  pt: ["ptt", "community"],
+};
 const config: NextConfig = {
   // `page.e2e.tsx` screens exist only for e2e runs on the dev server, never in a build.
   pageExtensions:
@@ -14,6 +22,19 @@ const config: NextConfig = {
   devIndicators: false,
   // PostHog's endpoints end in a slash; /ingest must reach its route handler as sent.
   skipTrailingSlashRedirect: true,
+  async redirects() {
+    return Object.entries(SHORT_LINKS).flatMap(([code, [source, medium]]) => {
+      const home = `/?utm_source=${source}&utm_medium=${medium}&utm_content=:content`;
+      return [
+        { source: `/${code}/:content`, destination: home, permanent: false },
+        {
+          source: `/${code}/:content/:term`,
+          destination: `${home}&utm_term=:term`,
+          permanent: false,
+        },
+      ];
+    });
+  },
   async rewrites() {
     // Photos stored by the local chat-server are served through the same origin.
     const upstream = process.env.API_UPSTREAM;

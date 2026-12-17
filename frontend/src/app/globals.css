@@ -592,10 +592,10 @@ p {
 }
 .card_art .rating_badge {
   position: absolute;
-  top: 6px;
-  left: 6px;
-  width: 24px;
-  height: 24px;
+  top: 8px;
+  left: 8px;
+  width: 32px;
+  height: 32px;
 }
 .character_initial {
   position: absolute;

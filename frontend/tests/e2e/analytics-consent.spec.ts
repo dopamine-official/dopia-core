@@ -156,6 +156,36 @@ test("adult_verification_viewed", async ({ page, analytics }) => {
   await expect(adult(page)).toBeVisible();
 });
 
+test("adult_verification_viewed: banner", async ({ page, analytics }) => {
+  // The banner names an adult character: verification first, then its chat (CH-WEB-81).
+  await installStubs(page, [
+    {
+      path: "/api/v1/home",
+      method: "GET",
+      merge: {
+        banner: {
+          id: "9c1e4b7a-2d3f-4a5b-8c6d-0e1f2a3b4c5d",
+          image_url: "/images/mock_gray.svg",
+          link_url: "/?chat=82c115c4-41f6-4773-bdb9-048dd404af9c",
+        },
+      },
+    },
+  ]);
+  await page.goto("/");
+  await signIn(page);
+  await fires(
+    page,
+    analytics,
+    "adult_verification_viewed",
+    { ...M, source: "banner" },
+    () => page.locator("button.hero").click(),
+  );
+  await expect(page).toHaveURL("/");
+  await born(page, 30);
+  await confirm(page).click();
+  await expect(page).toHaveURL(/\/chats\//);
+});
+
 test("adult_verification_submit_clicked", async ({ page, analytics }) => {
   await verifying(page);
   // Nothing filled in: nothing to submit.

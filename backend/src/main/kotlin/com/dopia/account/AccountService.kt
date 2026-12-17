@@ -41,6 +41,24 @@ data class AccountView(
     val characterCreationEnabled: Boolean,
 )
 
+private val NICKNAME_WORDS = listOf("유저", "使用者", "User")
+private val DEFAULT_NICKNAME = Regex("""(${NICKNAME_WORDS.joinToString("|")})(\d{8})""")
+
+private fun nicknameWord(locale: String?) =
+    when (locale?.substringBefore('-')) {
+        "ko" -> "유저"
+        "zh" -> "使用者"
+        else -> "User"
+    }
+
+/** A default nickname ("user" and eight digits) in the reader's language; any other nickname as it is. */
+fun localNickname(
+    nickname: String,
+    locale: String?,
+): String = DEFAULT_NICKNAME.matchEntire(nickname)?.let { nicknameWord(locale) + it.groupValues[2] } ?: nickname
+
+fun AccountView.shownIn(locale: String) = copy(nickname = nickname?.let { localNickname(it, locale) })
+
 data class IssuedAccount(
     val accountId: UUID,
 )
@@ -500,15 +518,10 @@ class AccountService(
      * digits; the provider's name is not used.
      */
     private fun newNickname(locale: String?): String {
-        val prefix =
-            when (locale?.substringBefore('-')) {
-                "ko" -> "유저"
-                "zh" -> "使用者"
-                else -> "User"
-            }
         while (true) {
-            val candidate = prefix + Random.nextInt(10_000_000, 100_000_000)
-            if (!accounts.nicknameTaken(candidate, null)) return candidate
+            val digits = Random.nextInt(10_000_000, 100_000_000)
+            // Free under every word: readers in another language see the same digits behind their own word.
+            if (NICKNAME_WORDS.none { accounts.nicknameTaken(it + digits, null) }) return nicknameWord(locale) + digits
         }
     }
 

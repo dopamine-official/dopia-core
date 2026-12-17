@@ -49,16 +49,21 @@ class AccountRepository(
             .optional()
             .orElse(null)
 
-    /** Nickname and photo of each live member in [ids] (4-2-11). Guests and withdrawn accounts are left out. */
-    fun profiles(ids: Collection<UUID>): Map<UUID, Pair<String, String?>> =
+    /** Nickname, as [locale] reads it, and photo of each live member in [ids] (4-2-11). Guests and withdrawn accounts are left out. */
+    fun profiles(
+        ids: Collection<UUID>,
+        locale: String,
+    ): Map<UUID, Pair<String, String?>> =
         if (ids.isEmpty()) {
             emptyMap()
         } else {
             jdbc
                 .sql("SELECT id, nickname, photo_url FROM accounts WHERE id = ANY(:ids) AND NOT is_guest AND deleted_at IS NULL")
                 .param("ids", ids.toTypedArray())
-                .query { rs, _ -> rs.getObject("id", UUID::class.java) to (rs.getString("nickname") to rs.getString("photo_url")) }
-                .list()
+                .query { rs, _ ->
+                    rs.getObject("id", UUID::class.java) to
+                        (localNickname(rs.getString("nickname"), locale) to rs.getString("photo_url"))
+                }.list()
                 .toMap()
         }
 

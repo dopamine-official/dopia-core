@@ -666,7 +666,7 @@ class CharacterEditor(
         creatorId: UUID,
     ): CreatorProfile {
         val (nickname, photoUrl) =
-            accounts.profiles(listOf(creatorId))[creatorId]
+            accounts.profiles(listOf(creatorId), locale.locale)[creatorId]
                 ?: throw ApiException("creator_not_found", HttpStatus.NOT_FOUND, message = "no such creator")
         val adultAllowed = characters.adultAllowed(identity, locale)
         return CreatorProfile(

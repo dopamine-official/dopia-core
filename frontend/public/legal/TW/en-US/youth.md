@@ -51,4 +51,4 @@ Sets what section 2, paragraph 1 of the common text leaves to the regional appen
 Sets what section 3, paragraph 2 of the common text leaves to the regional appendix.
 
 1. Adult mode is provided in Taiwan.
-2. The adult mode age is 20.
+2. The adult mode age is 18.

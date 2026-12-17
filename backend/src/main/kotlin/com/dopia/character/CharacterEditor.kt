@@ -81,6 +81,7 @@ data class CreatorCharacter(
     val name: String,
     val tagline: String,
     val imageUrl: String,
+    val isAdult: Boolean,
 )
 
 data class CreatorProfile(
@@ -665,7 +666,7 @@ class CharacterEditor(
         creatorId: UUID,
     ): CreatorProfile {
         val (nickname, photoUrl) =
-            accounts.profiles(listOf(creatorId))[creatorId]
+            accounts.profiles(listOf(creatorId), locale.locale)[creatorId]
                 ?: throw ApiException("creator_not_found", HttpStatus.NOT_FOUND, message = "no such creator")
         val adultAllowed = characters.adultAllowed(identity, locale)
         return CreatorProfile(
@@ -678,6 +679,7 @@ class CharacterEditor(
                     I18n.resolveText(it.name, it.sourceLocale, locale.locale),
                     I18n.resolveText(it.tagline, it.sourceLocale, locale.locale),
                     it.imageUrl.orEmpty(),
+                    it.isAdult,
                 )
             },
         )

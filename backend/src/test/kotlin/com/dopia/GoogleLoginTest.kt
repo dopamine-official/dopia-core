@@ -114,11 +114,14 @@ class GoogleLoginTest(
                 .followRedirects(HttpClient.Redirect.NEVER)
                 .build()
 
-        fun get(path: String): HttpResponse<String> =
+        fun get(
+            path: String,
+            locale: String = "ko-KR",
+        ): HttpResponse<String> =
             client.send(
                 HttpRequest
                     .newBuilder(URI("http://127.0.0.1:$port/api/v1$path"))
-                    .header("X-Locale", "ko-KR")
+                    .header("X-Locale", locale)
                     .GET()
                     .build(),
                 HttpResponse.BodyHandlers.ofString(),
@@ -188,7 +191,11 @@ class GoogleLoginTest(
 
         val me = mapper.readTree(browser.get("/account/me").body())
         assertEquals(false, me.get("is_guest").asBoolean())
-        assertTrue(Regex("使用者\\d{8}").matches(me.get("nickname").asString()))
+        // AC-BE-11: signed up in zh-TW, and each reader sees the default nickname's word in their language.
+        val nicknameIn = { locale: String -> mapper.readTree(browser.get("/account/me", locale).body()).get("nickname").asString() }
+        val digits = Regex("使用者(\\d{8})").matchEntire(nicknameIn("zh-TW"))!!.groupValues[1]
+        assertEquals("유저$digits", me.get("nickname").asString())
+        assertEquals("User$digits", nicknameIn("en-US"))
         // The guest's consents came along: the member chats right away.
         assertEquals(200, browser.post("/chats/open", winter).statusCode())
 

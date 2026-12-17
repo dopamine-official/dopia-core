@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 import { homeSchema, openSchema } from "@/lib/contracts";
 import { errorMessageKey } from "@/lib/errors";
 import { errorCode, track } from "@/lib/analytics";
+import { ageConfig } from "@/i18n";
 import { Screen, useRetry } from "./page";
 import { useSession } from "./providers";
 import { ErrorState, Footer, Loading, SiteHeader } from "./ui";
@@ -74,6 +75,8 @@ function HomeScreen() {
     locale,
     notice,
     openLogin,
+    openAdultVerification,
+    changeAccount,
     accountRedirect,
     clearAccountRedirect,
   } = useSession();
@@ -107,7 +110,12 @@ function HomeScreen() {
     openingRef.current = null;
     setOpening(null);
   }
-  async function open(characterId: string, source: "card") {
+  // `verified`: the retry after the adult verification passed, which never asks again.
+  async function open(
+    characterId: string,
+    source: "card" | "banner",
+    verified = false,
+  ) {
     // Chat is for members: a guest logs in first, and the chat they chose opens right after
     // (CHARACTER web 2-2).
     if (account.is_guest) {
@@ -134,14 +142,38 @@ function HomeScreen() {
       router.push(`/chats/${result.room_id}`);
     } catch (error) {
       if (controller.signal.aborted) return;
+      openingRef.current = null;
+      setOpening(null);
+      // A banner can name an adult character while SAFE is still on (CHARACTER web 2-2).
+      const adultOff =
+        source === "banner" && errorCode(error) === "adult_mode_required";
+      if (
+        adultOff &&
+        !verified &&
+        !account.adult_verified &&
+        !account.adult_verification_rejected
+      ) {
+        openAdultVerification({
+          source,
+          onPassed: (next) => {
+            changeAccount(next);
+            void open(characterId, source, true);
+          },
+        });
+        return;
+      }
       track("chat_open_failed", "home", {
         source,
         character_id: characterId,
         code: errorCode(error),
       });
-      notice(t(errorMessageKey(error, "character.open_failed")));
-      openingRef.current = null;
-      setOpening(null);
+      notice(
+        t(
+          adultOff && account.adult_verification_rejected
+            ? "character.adult_verification_rejected"
+            : errorMessageKey(error, "character.open_failed"),
+        ),
+      );
     }
   }
   // Back from a login started by a guest's card: open the chat they chose, once.
@@ -172,7 +204,10 @@ function HomeScreen() {
     void Promise.resolve().then(() => {
       // Read: a later guest redirect (session expiry) must not land here again.
       if (accountRedirect?.startsWith("/?")) clearAccountRedirect();
-      return open(characterId, "card");
+      return open(
+        characterId,
+        params.get("source") === "banner" ? "banner" : "card",
+      );
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per arrival
   }, [account.is_guest, accountRedirect]);
@@ -190,7 +225,14 @@ function HomeScreen() {
           <ErrorState error={result.error} retry={retry} />
         ) : (
           <>
-            {result.data.banner && <Banner banner={result.data.banner} />}
+            {result.data.banner && (
+              <Banner
+                banner={result.data.banner}
+                onChat={(characterId) => {
+                  if (!openingRef.current) void open(characterId, "banner");
+                }}
+              />
+            )}
             {result.data.sections.length ? (
               result.data.sections.map((section) => (
                 <section key={section.id}>
@@ -238,6 +280,14 @@ function HomeScreen() {
                                 {character.name[0]}
                               </span>
                             )}
+                            {character.is_adult &&
+                              ageConfig.rating_mark_url && (
+                                <img
+                                  className="rating_badge"
+                                  src={ageConfig.rating_mark_url}
+                                  alt={t("account.adult.rating_mark_alt")}
+                                />
+                              )}
                           </div>
                           <div className="card_title">
                             <h2>{character.name}</h2>
@@ -282,12 +332,14 @@ function HomeScreen() {
 
 /**
  * The home banner: a picture, and a link only when the operator gave one (CHARACTER web 2-2).
- * It never opens a chat.
+ * The link `/?chat=<character id>` opens that character's chat instead of going anywhere.
  */
 function Banner({
   banner,
+  onChat,
 }: {
   banner: { id: string; image_url: string; link_url: string | null };
+  onChat: (characterId: string) => void;
 }) {
   const { t } = useSession();
   const picture = <img src={banner.image_url} alt="" />;
@@ -300,6 +352,23 @@ function Banner({
   }
   const clicked = () =>
     track("banner_clicked", "home", { banner_id: banner.id });
+  const chat = banner.link_url.startsWith("/?")
+    ? new URLSearchParams(banner.link_url.slice(1)).get(CHAT_AFTER_LOGIN)
+    : null;
+  if (chat) {
+    return (
+      <button
+        className="hero"
+        aria-label={t("character.banner")}
+        onClick={() => {
+          clicked();
+          onChat(chat);
+        }}
+      >
+        {picture}
+      </button>
+    );
+  }
   // A path inside the service stays in this tab; any other address opens a new one.
   if (banner.link_url.startsWith("/")) {
     return (

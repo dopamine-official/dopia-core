@@ -501,7 +501,7 @@ test("safe_toggle_finished: login and verification", async ({
     await modal.getByLabel(label, { exact: true }).fill(String(value));
   await modal.getByRole("button", { name: "확인" }).click();
   await expect(
-    modal.getByText("만 20세 미만은 성인 콘텐츠를 이용할 수 없어요."),
+    modal.getByText("만 18세 미만은 성인 콘텐츠를 이용할 수 없어요."),
   ).toBeVisible();
   await modal.getByRole("button", { name: "취소" }).click();
   await finished("verification_rejected", true);

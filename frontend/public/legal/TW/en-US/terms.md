@@ -155,7 +155,7 @@ Sets what Article 4, paragraphs 1 and 5 of the common text leave to the regional
 
 1. Only people aged 18 or older may use the Service. By agreeing to these Terms, the user confirms that they are aged 18 or older.
 2. If the Company learns that a user is under 18, it may stop their use and delete the account.
-3. Adult mode is provided in Taiwan. Adult mode is available only to members who are aged 20 or older and have completed the adult verification procedure set by the Company.
+3. Adult mode is provided in Taiwan. Adult mode is available only to members who are aged 18 or older and have completed the adult verification procedure set by the Company.
 
 #### Article 3 Notice of the end of the Service
 

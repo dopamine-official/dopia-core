@@ -233,7 +233,7 @@ class ChatService(
             ) {
                 throw ApiException("user_name_already_set", HttpStatus.CONFLICT, message = "room already has a user name")
             }
-            val name = typed ?: accounts.profiles(listOf(identity.accountId))[identity.accountId]?.first ?: throw notFound()
+            val name = typed ?: accounts.profiles(listOf(identity.accountId), locale.locale)[identity.accountId]?.first ?: throw notFound()
             val character =
                 try {
                     characters.forChat(room.characterId, locale.locale, adultAllowed = true, requesterId = identity.accountId)

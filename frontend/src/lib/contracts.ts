@@ -46,6 +46,8 @@ export const homeSchema = z.object({
           tagline: z.string(),
           creator_name: z.string(),
           image_count: z.number(),
+          // Absent from a server older than the mark: no mark then.
+          is_adult: z.boolean().default(false),
         }),
       ),
     }),

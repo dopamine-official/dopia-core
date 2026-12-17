@@ -408,7 +408,7 @@ export function home(state: State, locale: Locale) {
     (value) => !value.is_adult || user.adult_mode,
   );
   return {
-    // A banner is a picture with an optional link; it has nothing to do with a character.
+    // A banner is a picture with an optional link.
     banner: {
       id: "9c1e4b7a-2d3f-4a5b-8c6d-0e1f2a3b4c5d",
       image_url: "/images/mock_gray.svg",
@@ -427,6 +427,7 @@ export function home(state: State, locale: Locale) {
           tagline: value.texts[locale].tagline,
           creator_name: value.creator_name,
           image_count: value.images?.length ?? 0,
+          is_adult: value.is_adult,
         })),
       },
     ],

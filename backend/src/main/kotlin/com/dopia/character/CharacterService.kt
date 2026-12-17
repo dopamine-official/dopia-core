@@ -25,6 +25,7 @@ data class HomeCharacter(
     val name: String,
     val tagline: String,
     val imageUrl: String,
+    val isAdult: Boolean,
     val creatorId: UUID,
     val creatorName: String,
     /** Situation images the character can show in a chat. */
@@ -127,7 +128,7 @@ class CharacterService(
     ): HomeResponse {
         val visible = repository.visibleCharacters().filter { adultAllowed || !it.isAdult }
         // The creator's current nickname (4-1-1 step 7). A character whose creator is gone is left out.
-        val creators = accounts.profiles(visible.map { it.creatorId }.toSet())
+        val creators = accounts.profiles(visible.map { it.creatorId }.toSet(), locale)
         val characters = visible.filter { it.creatorId in creators }.associateBy { it.id }
         val membership = repository.sectionCharacters().groupBy { it.sectionId }
         val imageCounts = repository.publicImageCounts()
@@ -150,6 +151,7 @@ class CharacterService(
                                 name = I18n.resolveText(it.name, it.sourceLocale, locale),
                                 tagline = I18n.resolveText(it.tagline, it.sourceLocale, locale),
                                 imageUrl = it.imageUrl.orEmpty(),
+                                isAdult = it.isAdult,
                                 creatorId = it.creatorId,
                                 creatorName = creators.getValue(it.creatorId).first,
                                 imageCount = imageCounts[it.id] ?: 0,

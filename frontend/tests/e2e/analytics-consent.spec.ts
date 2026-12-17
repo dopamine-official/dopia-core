@@ -195,7 +195,7 @@ test("adult_verification_failed", async ({ page, analytics }) => {
   await silent(page, analytics, "adult_verification_failed", async () => {
     await confirm(page).click();
     await expect(
-      adult(page).getByText("만 20세 미만은 성인 콘텐츠를 이용할 수 없어요."),
+      adult(page).getByText("만 18세 미만은 성인 콘텐츠를 이용할 수 없어요."),
     ).toBeVisible();
   });
 });
@@ -233,7 +233,7 @@ test("adult_verification_closed", async ({ page, analytics }) => {
   await born(page, 10);
   await confirm(page).click();
   await expect(
-    adult(page).getByText("만 20세 미만은 성인 콘텐츠를 이용할 수 없어요."),
+    adult(page).getByText("만 18세 미만은 성인 콘텐츠를 이용할 수 없어요."),
   ).toBeVisible();
   await closed("cancel", true, () =>
     adult(page).getByRole("button", { name: "취소" }).click(),

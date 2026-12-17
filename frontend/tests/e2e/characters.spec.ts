@@ -602,7 +602,7 @@ test("a member whose adult verification was refused cannot turn the adult switch
   await toggle.click();
   const dialog = await verify(page, 10);
   await expect(
-    dialog.getByText("만 20세 미만은 성인 콘텐츠를 이용할 수 없어요."),
+    dialog.getByText("만 18세 미만은 성인 콘텐츠를 이용할 수 없어요."),
   ).toBeVisible();
   await dialog.getByRole("button", { name: "취소" }).click();
   await expect(dialog).toBeHidden();

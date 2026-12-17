@@ -26,7 +26,7 @@ import kotlin.test.assertTrue
 
 /**
  * Adult verification and consent records (DOMAIN/ACCOUNT/BE 5-5 AC-BE-22 to AC-BE-28) against the
- * TW region config: adult age 20, birth date only, required `terms` and `privacy`.
+ * TW region config: adult age 18, birth date only, required `terms` and `privacy`.
  */
 @Import(TestcontainersConfiguration::class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -100,10 +100,10 @@ class AccountComplianceTest(
     ) = """{"gender":"$gender","birth_date":"$birth"}"""
 
     @Test
-    fun `adult on the 20th birthday passes and turns adult mode on`() {
+    fun `adult on the 18th birthday passes and turns adult mode on`() {
         val browser = Browser()
         val member = browser.login()
-        val me = browser.json("POST", "/account/me/adult_verification", verification("male", today().minusYears(20)))
+        val me = browser.json("POST", "/account/me/adult_verification", verification("male", today().minusYears(18)))
         assertTrue(me.get("adult_verified").asBoolean())
         assertTrue(me.get("adult_mode").asBoolean())
         assertFalse(me.get("adult_verification_rejected").asBoolean())
@@ -113,7 +113,7 @@ class AccountComplianceTest(
                 .param("id", UUID.fromString(member))
                 .query { rs, _ -> rs.getString("gender") to rs.getObject("birth_date", LocalDate::class.java) }
                 .single()
-        assertEquals("male" to today().minusYears(20), stored)
+        assertEquals("male" to today().minusYears(18), stored)
         // Never shown back to the web.
         assertFalse(me.has("gender") || me.has("birth_date"))
 
@@ -122,10 +122,10 @@ class AccountComplianceTest(
     }
 
     @Test
-    fun `one day short of 20 is rejected, stored and cannot be resubmitted`() {
+    fun `one day short of 18 is rejected, stored and cannot be resubmitted`() {
         val browser = Browser()
         browser.login()
-        val me = browser.json("POST", "/account/me/adult_verification", verification("female", today().minusYears(20).plusDays(1)))
+        val me = browser.json("POST", "/account/me/adult_verification", verification("female", today().minusYears(18).plusDays(1)))
         assertFalse(me.get("adult_verified").asBoolean())
         assertFalse(me.get("adult_mode").asBoolean())
         assertTrue(me.get("adult_verification_rejected").asBoolean())

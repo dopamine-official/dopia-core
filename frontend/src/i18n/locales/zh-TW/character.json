@@ -87,6 +87,7 @@
     "thumbnail_slot": "縮圖 (1:1)",
     "image_hint": "放入圖片後會顯示在這裡",
     "image_type_invalid": "只能上傳 jpg、png、webp 檔案。",
+    "thumbnail_invalid": "只能上傳 jpg、png、webp 檔案。動態 webp 僅限 1:1、1024px 以內。",
     "image_too_large": "只能上傳 4MB 以下的檔案。",
     "adult_age_hint": "未滿 20 歲的角色無法登錄為成人角色",
     "adult_age_missing": "請先填寫年齡。",

@@ -11,6 +11,7 @@ import { withoutSceneImages } from "@/lib/scene-images";
 import { errorCode } from "@/lib/analytics";
 import { useRetry, useScreenOnce, useTrack } from "./page";
 import { ErrorState, Icon, Loading, Modal, type CloseReason } from "./ui";
+import { StillImage } from "./still-image";
 export type RecentChat = RecentResponse["chats"][number];
 const FAILED = "recent_chats_load_failed";
 export function RecentChats({
@@ -77,7 +78,7 @@ export function RecentChats({
       {result.data.chats.map((chat, index) => {
         const content = (
           <>
-            <img src={chat.character.image_url} alt="" />
+            <StillImage src={chat.character.image_url} />
             <span className="recent_copy">
               <strong>{chat.character.name}</strong>
               <span>

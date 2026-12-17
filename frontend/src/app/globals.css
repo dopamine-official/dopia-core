@@ -479,12 +479,10 @@ p {
 .recent_item.current {
   background: #1f3329;
 }
-.recent_item img {
+.recent_item canvas {
   width: 44px;
   height: 44px;
   border-radius: 50%;
-  object-fit: cover;
-  object-position: 75% center;
   flex-shrink: 0;
 }
 .recent_copy {
@@ -800,7 +798,7 @@ p {
   background: transparent;
   padding: 12px 0;
 }
-.profile_recent .recent_item img {
+.profile_recent .recent_item canvas {
   border-radius: 12px;
   width: 54px;
   height: 54px;
@@ -1054,12 +1052,10 @@ body:has(.ce_app) .toast.visible {
   flex: 1;
   min-width: 0;
 }
-.chat_identity img {
+.chat_identity canvas {
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  object-fit: cover;
-  object-position: 75% center;
 }
 .chat_identity h1 {
   font-size: 16px;
@@ -1558,7 +1554,7 @@ body:has(.ce_app) .toast.visible {
   .chat_identity h1 {
     font-size: 14px;
   }
-  .chat_identity img {
+  .chat_identity canvas {
     display: none;
   }
   .chat_header .header_actions {

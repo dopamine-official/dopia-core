@@ -87,6 +87,7 @@
     "thumbnail_slot": "Thumbnail (1:1)",
     "image_hint": "The picture shows here once you add one",
     "image_type_invalid": "Only jpg, png and webp files can be uploaded.",
+    "thumbnail_invalid": "Only jpg, png and webp files can be uploaded. An animated webp must be 1:1 and at most 1024px.",
     "image_too_large": "Only files up to 4MB can be uploaded.",
     "adult_age_hint": "A character under 20 cannot be registered as an adult character",
     "adult_age_missing": "Enter the age first.",

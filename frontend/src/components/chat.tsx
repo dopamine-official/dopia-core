@@ -26,6 +26,7 @@ import { type RecentChat } from "./recent-chats";
 import { ExitFeedback } from "./exit-feedback";
 import { ReportModal } from "./report";
 import { Sidebar, useSidebar } from "./sidebar";
+import { StillImage } from "./still-image";
 
 type Pending = { client_message_id: string; content: string };
 function readPending(key: string): Pending | null {
@@ -688,7 +689,7 @@ function ChatRoom({ roomId }: { roomId: string }) {
         <div className="chat_identity">
           {result.data && (
             <>
-              <img src={result.data.character.image_url} alt="" />
+              <StillImage src={result.data.character.image_url} />
               <h1>{result.data.character.name}</h1>
             </>
           )}

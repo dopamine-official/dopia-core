@@ -417,3 +417,31 @@ test("composition Enter does not send, Shift+Enter inserts newline, action butto
   await input.press("Enter");
   await expect(page.locator(".message.assistant")).toHaveCount(2);
 });
+
+test("an animated thumbnail stands still in the chat header and the recent list", async ({
+  page,
+  context,
+}) => {
+  // The mock characters' thumbnail becomes a two-frame animation: red, then blue, 200ms each.
+  await context.route("**/images/mock_gray.svg", (route) =>
+    route.fulfill({
+      path: "tests/e2e/animated-thumbnail.webp",
+      contentType: "image/webp",
+    }),
+  );
+  await openChat(page);
+  await send(page, "안녕");
+  const colour = (selector: string) =>
+    page
+      .locator(selector)
+      .first()
+      .evaluate((canvas: HTMLCanvasElement) =>
+        canvas.getContext("2d")!.getImageData(80, 80, 1, 1).data.join(),
+      );
+  for (const selector of [".chat_identity canvas", ".recent_item canvas"]) {
+    await expect.poll(() => colour(selector)).toBe("255,0,0,255");
+    // Long enough for an `<img>` to have reached the blue frame.
+    await page.waitForTimeout(500);
+    expect(await colour(selector)).toBe("255,0,0,255");
+  }
+});

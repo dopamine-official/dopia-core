@@ -587,8 +587,15 @@ p {
   object-position: 77% center;
   transition: transform 0.25s;
 }
-.card_link:hover .card_art img {
+.card_link:hover .card_art img:not(.rating_badge) {
   transform: scale(1.035);
+}
+.card_art .rating_badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  width: 32px;
+  height: 32px;
 }
 .character_initial {
   position: absolute;
@@ -600,7 +607,7 @@ p {
   color: #fff9;
   pointer-events: none;
 }
-.card_art:has(.character_initial) img {
+.card_art:has(.character_initial) img:not(.rating_badge) {
   opacity: 0.24;
 }
 .card_title {

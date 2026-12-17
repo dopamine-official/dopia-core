@@ -81,6 +81,7 @@ data class CreatorCharacter(
     val name: String,
     val tagline: String,
     val imageUrl: String,
+    val isAdult: Boolean,
 )
 
 data class CreatorProfile(
@@ -678,6 +679,7 @@ class CharacterEditor(
                     I18n.resolveText(it.name, it.sourceLocale, locale.locale),
                     I18n.resolveText(it.tagline, it.sourceLocale, locale.locale),
                     it.imageUrl.orEmpty(),
+                    it.isAdult,
                 )
             },
         )

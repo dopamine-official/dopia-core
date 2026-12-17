@@ -25,6 +25,7 @@ data class HomeCharacter(
     val name: String,
     val tagline: String,
     val imageUrl: String,
+    val isAdult: Boolean,
     val creatorId: UUID,
     val creatorName: String,
     /** Situation images the character can show in a chat. */
@@ -150,6 +151,7 @@ class CharacterService(
                                 name = I18n.resolveText(it.name, it.sourceLocale, locale),
                                 tagline = I18n.resolveText(it.tagline, it.sourceLocale, locale),
                                 imageUrl = it.imageUrl.orEmpty(),
+                                isAdult = it.isAdult,
                                 creatorId = it.creatorId,
                                 creatorName = creators.getValue(it.creatorId).first,
                                 imageCount = imageCounts[it.id] ?: 0,

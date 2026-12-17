@@ -827,6 +827,7 @@ class CharacterCreationTest(
         assertEquals(json(creator.send("GET", "/account/me")).get("nickname").asString(), card.get("creator_name").asString())
         // The card says how many situation images a chat with the character can show.
         assertEquals(1, card.get("image_count").asInt())
+        assertFalse(card.get("is_adult").asBoolean(true))
         assertNotNull(
             jdbc
                 .sql("SELECT approved_at FROM characters WHERE id = :id")
@@ -839,6 +840,13 @@ class CharacterCreationTest(
         // CH-BE-25: the creator profile lists public characters only.
         val profile = json(visitor.send("GET", "/creators/${creator.memberId}"))
         assertEquals(listOf(id), profile.get("characters").toList().map { it.get("id").asString() })
+        assertFalse(
+            profile
+                .get("characters")
+                .get(0)
+                .get("is_adult")
+                .asBoolean(true),
+        )
         assertEquals(404 to "creator_not_found", code(visitor.send("GET", "/creators/${UUID.randomUUID()}")))
 
         // CH-BE-09: the console cannot reject without a reason, or approve an incomplete character.

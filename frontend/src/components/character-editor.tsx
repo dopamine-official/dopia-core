@@ -1119,7 +1119,10 @@ function Form({ initial }: { initial: CharacterDetail | null }) {
         : reason === "too_long"
           ? "field_too_long"
           : reason === "invalid_image"
-            ? "image_type_invalid"
+            ? // A webp can be turned away too: an animated one of the wrong shape or size.
+              field === "thumbnail"
+              ? "thumbnail_invalid"
+              : "image_type_invalid"
             : reason === "too_large"
               ? "image_too_large"
               : reason === "age_too_low"

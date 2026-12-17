@@ -87,6 +87,7 @@
     "thumbnail_slot": "썸네일 (1:1)",
     "image_hint": "이미지를 넣으면 여기에 보여요",
     "image_type_invalid": "jpg, png, webp 파일만 올릴 수 있어요.",
+    "thumbnail_invalid": "jpg, png, webp 파일만 올릴 수 있어요. 움직이는 webp는 1:1, 1024px 이하만 돼요.",
     "image_too_large": "4MB 이하 파일만 올릴 수 있어요.",
     "adult_age_hint": "20살 미만은 성인 캐릭터 등록이 제한돼요",
     "adult_age_missing": "나이를 먼저 적어 주세요.",

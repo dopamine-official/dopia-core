@@ -25,6 +25,7 @@ npm run dev
 | --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | `NEXT_PUBLIC_DEV_POSTHOG_API_KEY`, `NEXT_PUBLIC_PROD_POSTHOG_API_KEY` | PostHog Project API key(`phc_`로 시작)<br>배포 환경에는 그 환경의 키만 넣고, 둘 다 있으면 `DEV_` 키를 씀 |
 | `NEXT_PUBLIC_APP_RELEASE`                                             | 배포 버전, 기본값 `local`                                                                                |
+| `NEXT_PUBLIC_REGION_PROFILE`                                          | region config 프로파일(`src/i18n/profiles.json`), 기본값은 `deployment.json`의 값<br>실서비스는 `taiwan` |
 
 자동화 브라우저(headless)는 PostHog가 봇으로 판단해 기록하지 않습니다. 현재 환경의 npm 네트워크 제한 때문에 기존 로컬 패키지의 동일 버전을 작업 폴더로 복사해 검증했습니다. 프로젝트 코드에는 해당 외부 폴더 경로에 대한 의존성이 없습니다.
 

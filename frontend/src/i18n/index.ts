@@ -13,7 +13,8 @@ export const localeNames: Record<Locale, string> = {
 };
 export function regionConfig(
   code = deployment.region,
-  profile = deployment.profile,
+  // A deployment names its own profile (production: taiwan); without one, the file's.
+  profile = process.env.NEXT_PUBLIC_REGION_PROFILE || deployment.profile,
 ) {
   if (
     !regions.regions.includes(code) ||

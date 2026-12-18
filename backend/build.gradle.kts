@@ -7,7 +7,7 @@ plugins {
 }
 
 group = "com.dopia"
-version = "0.4.11"
+version = "0.4.12"
 
 java {
     toolchain {

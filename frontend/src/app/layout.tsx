@@ -5,8 +5,7 @@ import { defaultLocale } from "@/i18n";
 import "./globals.css";
 export const metadata: Metadata = {
   title: "dopia",
-  description: "A local character chat preview.",
-  robots: { index: false, follow: false },
+  description: "AI 角色聊天｜每一次對話，都是新的故事",
 };
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (

@@ -1,6 +1,8 @@
 package com.dopia.account
 
+import com.dopia.common.Admins
 import com.dopia.common.ApiException
+import com.dopia.common.FieldError
 import com.dopia.common.Identity
 import com.dopia.common.RequestLocale
 import jakarta.servlet.http.HttpServletRequest
@@ -15,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RequestPart
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.multipart.MultipartFile
+import java.util.UUID
 
 data class AdultModeRequest(
     val adultMode: Boolean?,
@@ -104,4 +107,38 @@ class AccountController(
         request: HttpServletRequest,
         response: HttpServletResponse,
     ): IssuedAccount = service.logout(identity, request, response, withdraw = true)
+}
+
+data class AccountEmailsRequest(
+    val accountIds: List<String?>?,
+)
+
+data class AccountEmail(
+    val accountId: UUID,
+    val email: String,
+)
+
+data class AccountEmailsResponse(
+    val accounts: List<AccountEmail>,
+)
+
+/** The one place an email leaves the backend: the admin app, by its key (ACCOUNT BE 4-2-12, 5-1-3). */
+@RestController
+@RequestMapping("/api/v1/admin/accounts")
+class AccountAdminController(
+    private val accounts: AccountRepository,
+    private val admins: Admins,
+) {
+    @PostMapping("/emails")
+    fun emails(
+        request: HttpServletRequest,
+        @RequestBody body: AccountEmailsRequest,
+    ): AccountEmailsResponse {
+        admins.require(request)
+        val ids = body.accountIds?.map { runCatching { UUID.fromString(it) }.getOrNull() }
+        if (ids == null || ids.size !in 1..100 || null in ids) {
+            throw ApiException.invalidInput(FieldError("account_ids", "format"))
+        }
+        return AccountEmailsResponse(accounts.emails(ids.filterNotNull().toSet()).map { AccountEmail(it.key, it.value) })
+    }
 }

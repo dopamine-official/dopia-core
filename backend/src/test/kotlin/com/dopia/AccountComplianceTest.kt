@@ -1,12 +1,14 @@
 package com.dopia
 
 import com.dopia.account.AccountService
+import com.dopia.common.Admins
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.web.server.LocalServerPort
 import org.springframework.context.annotation.Import
 import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.mock.web.MockHttpServletResponse
 import org.springframework.test.context.ActiveProfiles
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.ObjectMapper
@@ -35,6 +37,7 @@ class AccountComplianceTest(
     @LocalServerPort private val port: Int,
     @Autowired private val accounts: AccountService,
     @Autowired private val jdbc: JdbcClient,
+    @Autowired private val admins: Admins,
 ) {
     private val mapper = ObjectMapper()
     private val base = "http://127.0.0.1:$port"
@@ -47,6 +50,9 @@ class AccountComplianceTest(
         /** Session set outside HTTP (the login transaction runs in-process). */
         var session: String? = null
 
+        /** The admin app's key, sent as a bearer token with every call when set. */
+        var admin: String? = null
+
         fun call(
             method: String,
             path: String,
@@ -57,6 +63,7 @@ class AccountComplianceTest(
                     .newBuilder(URI("$base/api/v1$path"))
                     .header("X-Region", "TW")
                     .apply { session?.let { header("Cookie", "session=$it") } }
+                    .apply { admin?.let { header("Authorization", "Bearer $it") } }
                     .method(method, body?.let { HttpRequest.BodyPublishers.ofString(it) } ?: HttpRequest.BodyPublishers.noBody())
                     .apply { if (body != null) header("Content-Type", "application/json") }
                     .build()
@@ -263,5 +270,47 @@ class AccountComplianceTest(
         leaving.json("POST", "/account/withdraw")
         leaving.session = null
         assertTrue(leaving.json("GET", "/account/me").get("consent_required").asBoolean())
+    }
+
+    @Test
+    fun `AC-BE-30 the admin app reads the emails of live members only`() {
+        /** A fresh member whose provider gave [email], and the browser holding its session. */
+        fun member(email: String): Pair<String, Browser> {
+            val browser = Browser()
+            val guest = browser.json("POST", "/account/guest").get("account_id").asString()
+            val response = MockHttpServletResponse()
+            val profile = AccountService.ProviderProfile("google", "test-${UUID.randomUUID()}", "Tester", email)
+            val id = accounts.completeLogin(profile, UUID.fromString(guest), response)
+            browser.session = response.getCookie("session")!!.value
+            return id.toString() to browser
+        }
+        val (live, _) = member("live@example.com")
+        val (gone, leaving) = member("gone@example.com")
+        leaving.json("POST", "/account/withdraw")
+        val guest = Browser().json("POST", "/account/guest").get("account_id").asString()
+        val asked = """{"account_ids":["$live","$live","$gone","$guest","${UUID.randomUUID()}"]}"""
+        val app = Browser()
+        try {
+            // No key, a wrong one, or no key configured: the page does not exist.
+            admins.apiKey = "key-1"
+            assertEquals(404 to "not_found", app.code("POST", "/admin/accounts/emails", asked))
+            app.admin = "key-1x"
+            assertEquals(404 to "not_found", app.code("POST", "/admin/accounts/emails", asked))
+            admins.apiKey = ""
+            app.admin = ""
+            assertEquals(404 to "not_found", app.code("POST", "/admin/accounts/emails", asked))
+
+            admins.apiKey = "key-1"
+            app.admin = "key-1"
+            val found = app.json("POST", "/admin/accounts/emails", asked).get("accounts").toList()
+            assertEquals(listOf(live to "live@example.com"), found.map { it.get("account_id").asString() to it.get("email").asString() })
+
+            val tooMany = (1..101).joinToString(",") { "\"${UUID.randomUUID()}\"" }
+            for (body in listOf("""{}""", """{"account_ids":[]}""", """{"account_ids":[$tooMany]}""", """{"account_ids":["nope"]}""")) {
+                assertEquals(422 to "invalid_input", app.code("POST", "/admin/accounts/emails", body), body.take(40))
+            }
+        } finally {
+            admins.apiKey = ""
+        }
     }
 }

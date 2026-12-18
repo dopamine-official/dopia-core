@@ -3,8 +3,8 @@ package com.dopia
 import com.dopia.account.AccountService
 import com.dopia.character.CharacterService
 import com.dopia.character.StatusWindow
-import com.dopia.chat.Admins
 import com.dopia.chat.ChatRepository
+import com.dopia.common.Admins
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest

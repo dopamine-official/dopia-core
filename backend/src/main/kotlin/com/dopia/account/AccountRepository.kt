@@ -67,6 +67,15 @@ class AccountRepository(
                 .toMap()
         }
 
+    /** Email of each live member in [ids] that has one, for the admin app only (4-2-12). Never logged. */
+    fun emails(ids: Collection<UUID>): Map<UUID, String> =
+        jdbc
+            .sql("SELECT id, email FROM accounts WHERE id = ANY(:ids) AND NOT is_guest AND deleted_at IS NULL AND email IS NOT NULL")
+            .param("ids", ids.toTypedArray())
+            .query { rs, _ -> rs.getObject("id", UUID::class.java) to rs.getString("email") }
+            .list()
+            .toMap()
+
     fun createdAt(id: UUID): java.time.Instant? =
         jdbc
             .sql("SELECT created_at FROM accounts WHERE id = :id")

@@ -1,6 +1,6 @@
 [project]
 name = "chat-ai"
-version = "0.4.10"
+version = "0.4.11"
 description = "chat-ai: LLM response and summary server for the character chat"
 requires-python = ">=3.12"
 dependencies = [

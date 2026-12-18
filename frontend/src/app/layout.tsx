@@ -6,7 +6,6 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "dopia",
   description: "A local character chat preview.",
-  robots: { index: false, follow: false },
 };
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
